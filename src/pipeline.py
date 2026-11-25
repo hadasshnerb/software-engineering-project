@@ -1,9 +1,9 @@
 """End-to-end Ariel course allocation experiments and report generation."""
 
 import csv
-import json
 import logging
 from pathlib import Path
+from time import perf_counter
 
 from src.algorithms import Algorithm1Matcher, BaselineMatcher, ILPMatcher
 from src.ariel_data import ArielDataLoader, fill_missing_course_schedule
@@ -33,7 +33,9 @@ def run_pipeline(
     ilp_matcher = ILPMatcher()
 
     original = loader.load(courses_path, rooms_path)
+    started = perf_counter()
     baseline_count = len(baseline_matcher.solve(original))
+    baseline_runtime = perf_counter() - started
     budgets = DEFAULT_BUDGETS
     budget_rows = []
     LOGGER.info(
@@ -47,14 +49,18 @@ def run_pipeline(
 
     for index, budget in enumerate(budgets, start=1):
         LOGGER.info("Budget experiment %d/%d: beta=%d", index, len(budgets), budget)
+        started = perf_counter()
         algorithm1_solution = algorithm1_matcher.solve(original, budget)
+        algorithm1_runtime = perf_counter() - started
         validator.validate_algorithm1(
             original,
             algorithm1_solution.assignments,
             algorithm1_solution.recommendations,
             budget,
         )
+        started = perf_counter()
         ilp_matching = ilp_matcher.solve(original, budget)
+        ilp_runtime = perf_counter() - started
         validator.validate_ilp(original, ilp_matching, budget)
         algorithm1_count = len(algorithm1_solution.assignments)
         ilp_count = len(ilp_matching)
@@ -68,6 +74,9 @@ def run_pipeline(
                 budget,
                 algorithm1_relaxations=len(algorithm1_solution.recommendations),
                 experiment="budget",
+                baseline_runtime=baseline_runtime,
+                algorithm1_runtime=algorithm1_runtime,
+                ilp_runtime=ilp_runtime,
             )
         )
 
@@ -87,15 +96,21 @@ def run_pipeline(
             len(instance.agents),
         )
         budget = min(len(instance.agents), len(instance.resources))
+        started = perf_counter()
         baseline_count = len(baseline_matcher.solve(instance))
+        baseline_runtime = perf_counter() - started
+        started = perf_counter()
         algorithm1_solution = algorithm1_matcher.solve(instance, budget)
+        algorithm1_runtime = perf_counter() - started
         validator.validate_algorithm1(
             instance,
             algorithm1_solution.assignments,
             algorithm1_solution.recommendations,
             budget,
         )
+        started = perf_counter()
         ilp_matching = ilp_matcher.solve(instance, budget)
+        ilp_runtime = perf_counter() - started
         validator.validate_ilp(instance, ilp_matching, budget)
         algorithm1_count = len(algorithm1_solution.assignments)
         ilp_count = len(ilp_matching)
@@ -110,6 +125,9 @@ def run_pipeline(
                 algorithm1_relaxations=len(algorithm1_solution.recommendations),
                 experiment="demand",
                 demand_load=demand_load,
+                baseline_runtime=baseline_runtime,
+                algorithm1_runtime=algorithm1_runtime,
+                ilp_runtime=ilp_runtime,
             )
         )
 
@@ -132,8 +150,6 @@ def run_pipeline(
         "demand_csv": str(demand_csv.resolve()),
         "figures": [str(path.resolve()) for path in figure_paths],
     }
-    summary_path = output_path / "run_summary.json"
-    summary_path.write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")
     return summary
 
 
@@ -154,6 +170,9 @@ def _result_row(
     algorithm1_relaxations: int,
     experiment: str,
     demand_load: float | None = None,
+    baseline_runtime: float = 0.0,
+    algorithm1_runtime: float = 0.0,
+    ilp_runtime: float = 0.0,
 ) -> dict[str, int | float | str]:
     agent_count = len(instance.agents)
     row: dict[str, int | float | str] = {
@@ -174,6 +193,9 @@ def _result_row(
         "algorithm1_percent": _percentage(algorithm1, agent_count),
         "ilp_percent": _percentage(ilp, agent_count),
         "algorithm1_relaxations": algorithm1_relaxations,
+        "baseline_runtime_seconds": baseline_runtime,
+        "algorithm1_runtime_seconds": algorithm1_runtime,
+        "ilp_runtime_seconds": ilp_runtime,
     }
     return row
 

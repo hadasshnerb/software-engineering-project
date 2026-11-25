@@ -1,0 +1,163 @@
+@page {
+  size: A4;
+  margin: 13mm 15mm 14mm;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html {
+  -webkit-print-color-adjust: exact;
+  print-color-adjust: exact;
+}
+
+body {
+  color: #233247;
+  font-family: Arial, Helvetica, sans-serif;
+  font-size: 9.2pt;
+  line-height: 1.27;
+  margin: 0 auto;
+}
+
+h1 {
+  border-bottom: 2px solid #2a9d8f;
+  color: #174a5b;
+  font-size: 19pt;
+  line-height: 1.12;
+  margin: 0 0 3mm;
+  padding-bottom: 2mm;
+}
+
+h2 {
+  break-after: avoid;
+  color: #176b70;
+  font-size: 11.6pt;
+  line-height: 1.15;
+  margin: 3.3mm 0 1.3mm;
+}
+
+h3 {
+  break-after: avoid;
+  color: #344e63;
+  font-size: 10pt;
+  margin: 2.4mm 0 1mm;
+}
+
+p {
+  margin: 0 0 1.8mm;
+}
+
+ul,
+ol {
+  margin: 1mm 0 2mm;
+  padding-left: 5mm;
+}
+
+li {
+  margin: 0 0 0.8mm;
+}
+
+table {
+  border-collapse: collapse;
+  font-size: 8.1pt;
+  margin: 2mm 0 3mm;
+  width: 100%;
+}
+
+th {
+  background: #e4f2f1;
+  color: #174a5b;
+  font-weight: 700;
+  text-align: left;
+}
+
+th,
+td {
+  border: 0.4pt solid #cad6df;
+  padding: 1.2mm 1.5mm;
+  vertical-align: top;
+}
+
+img {
+  display: block;
+  height: auto;
+  margin: 2mm auto;
+  max-height: 112mm;
+  max-width: 100%;
+  object-fit: contain;
+}
+
+blockquote {
+  background: #f0f7f7;
+  border-left: 3px solid #2a9d8f;
+  margin: 2mm 0;
+  padding: 2mm 3mm;
+}
+
+code {
+  color: #174a5b;
+  font-family: Menlo, Consolas, monospace;
+  font-size: 8.4pt;
+}
+
+a {
+  color: #176b70;
+  text-decoration: none;
+}
+
+.page-break {
+  break-after: page;
+  height: 0;
+  page-break-after: always;
+}
+
+.subtitle {
+  color: #526d82;
+  font-size: 9.3pt;
+  margin-bottom: 4mm;
+}
+
+.small {
+  color: #526d82;
+  font-size: 7.8pt;
+}
+
+.flow {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1.6mm;
+  justify-content: center;
+  margin: 3mm 0;
+}
+
+.flow .node {
+  background: #e4f2f1;
+  border: 1px solid #9bc9c3;
+  border-radius: 2mm;
+  color: #174a5b;
+  flex: 1 1 22%;
+  font-size: 8.2pt;
+  font-weight: 700;
+  padding: 2mm;
+  text-align: center;
+}
+
+.flow .arrow {
+  color: #e07a5f;
+  font-size: 14pt;
+  font-weight: 700;
+}
+
+.result {
+  background: #f4f8fa;
+  border-radius: 2mm;
+  padding: 2.5mm 3mm;
+}
+
+@media print {
+  body {
+    width: auto;
+  }
+}

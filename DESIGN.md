@@ -64,19 +64,22 @@ The implemented **Algorithm 1** selects a recommendation set from relaxable edge
 
 The **ILP** uses a binary variable per edge, enforces at-most-one assignment per agent and resource, and limits selected relaxable edges by the configured budget. It maximizes the number of matched agents. It does **not** impose SNH-SB; it is deliberately reported as an upper bound without participation guarantees.
 
-## 3. Small Hand-Checked Example
+## 3. Small Ariel-Data Example
 
-Let \(X=\{c_1,c_2,c_3\}\) and \(Y=\{r_1,r_2,r_3\}\). The original compatible edges are
-\[
-E=\{(c_1,r_1),(c_2,r_1),(c_2,r_2)\}.
-\]
-All other pairs are totally incompatible except \((c_3,r_3)\), which is relaxable at discomfort cost \(1\). With size budget \(\beta=1\):
+The runnable example loads the processed Ariel CSVs and takes the induced subgraph for three real meetings and three real rooms at `Sem_B`, Tuesday, 12:00. It does not define synthetic edges.
 
-- The baseline can assign \(c_1\) to \(r_1\) and \(c_2\) to \(r_2\), for a maximum of 2 assignments; \(c_3\) is unassigned.
-- Suggesting \(\hat E=\{(c_3,r_3)\}\) permits 3 assignments. The resulting maximum matching assigns each course to its corresponding room.
-- The recommendation is within budget. The original maximum-matching participants \(c_1,c_2\) remain assigned, and the relaxing agent \(c_3\) is assigned. Both SNH-SB conditions hold for the two possible subsets, \(\varnothing\) and \(\hat E\).
+| Course code | Enrollment | Room | Capacity | Edge |
+|---|---:|---|---:|---|
+| 7015721-05 | 32 | 51.4.55 | 35 | Hard |
+| 7015721-05 | 32 | 53.3.52 | 46 | Relaxable, \(\rho=1\) |
+| 7020211-01 | 56 | 53.3.52 | 46 | Relaxable, \(\rho=2\) |
+| 7020211-01 | 56 | 58.2.12 | 68 | Hard |
+| 7023121-03 | 23 | 51.4.55 | 35 | Relaxable, \(\rho=2\) |
+| 7023121-03 | 23 | 53.3.52 | 46 | Relaxable, \(\rho=7\) |
 
-This example will be used as a small deterministic regression test for matching, budget handling, and guarantee validation.
+At size budget \(\beta=1\), Baseline assigns the first course to room 51.4.55 and the second to room 58.2.12, for two matches. SNH-SB recommends assigning course 7023121-03 to room 53.3.52 and reaches three matches; the ILP also reaches three. The example runs all three implementations and checks edge eligibility, unique room use, and budget compliance.
+
+Run it with `python3 -m examples.small_example`. The automated test suite separately checks the SNH-SB guarantee conditions on all two-agent/three-resource graphs.
 
 ## 4. Correctness Checks and Experiments
 
@@ -86,7 +89,7 @@ The pipeline compares results over relaxation budgets and course/resource demand
 
 ## 5. Findings from the Authors' Code Repository
 
-The authors' [code repository](https://github.com/yohayt/Facilitating-Matches-on-Allocation-Platforms) is included in `third_party/facilitating-matches-paper/` as a Git submodule pinned to commit `7457b972c7d4b04b724abe916266b997a659be3d`. Its MIT license and upstream history remain intact. The repository is primarily an experimental pipeline, not a standalone implementation library. Its [README](https://github.com/yohayt/Facilitating-Matches-on-Allocation-Platforms/blob/main/README) directs users to run figure-specific scripts. The main code paths are `preprocess/preprocess_data.py`, the dataset loaders under `preprocess/`, [util.py](https://github.com/yohayt/Facilitating-Matches-on-Allocation-Platforms/blob/main/util.py), and the `FIG3.py`–`FIG5_RIGHT.py` experiment scripts.
+The authors' [public code repository](https://github.com/yohayt/Facilitating-Matches-on-Allocation-Platforms) is a research pipeline rather than a standalone library. Its [README](https://github.com/yohayt/Facilitating-Matches-on-Allocation-Platforms/blob/main/README) directs users to run figure-specific scripts. The source is cited but not bundled: its data loaders expect preference attributes not present in Ariel's CSVs, so this project uses an Ariel-specific adapter of the paper's SNH-SB procedure.
 
 ### What transfers to this project
 
@@ -120,4 +123,3 @@ The matching weights select advice; they are not utility values for the final ro
 
 - Trabelsi, Y., Adiga, A., Aumann, Y., Kraus, S., & Ravi, S. S. *Facilitating Matches on Allocation Platforms*. arXiv:2508.18325, 2025. [Paper](https://arxiv.org/abs/2508.18325).
 - Authors' [source repository](https://github.com/yohayt/Facilitating-Matches-on-Allocation-Platforms), especially [`util.py`](https://github.com/yohayt/Facilitating-Matches-on-Allocation-Platforms/blob/main/util.py), [`preprocess_data.py`](https://github.com/yohayt/Facilitating-Matches-on-Allocation-Platforms/blob/main/preprocess/preprocess_data.py), and [`prepare_data_courses.py`](https://github.com/yohayt/Facilitating-Matches-on-Allocation-Platforms/blob/main/preprocess/prepare_data_courses.py).
-- The pinned upstream copy and its MIT license are in [`third_party/facilitating-matches-paper/`](third_party/facilitating-matches-paper/).

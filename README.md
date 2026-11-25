@@ -18,12 +18,20 @@ python3 run_all.py
 The pipeline constructs the graph, checks each solution, runs budget and demand-load experiments, and saves:
 
 * `budget_experiment.csv` and `demand_experiment.csv` — method scores and graph counts.
-* `figure1_budget.png` and `figure2_demand_load.png` — publication-resolution plots (saved only; no interactive plotting).
-* `run_summary.json` — inputs, graph sizes, and output paths.
+* `figure1.png` and `figure2.png` — publication-resolution plots (saved only; no interactive plotting).
 
 Outputs are written to `outputs/experiments/` by default. Override the Ariel input files, output folder, or demand sampling seed with `--courses`, `--rooms`, `--output-dir`, and `--seed`.
 
-The budget experiment uses the requested size budgets \(\beta \in \{0,10,25,50,100\}\). Here \(\beta\) is the maximum number of relaxable edges recommended by Algorithm 1 (and the maximum number of relaxed assignments selected by the ILP); it is a count, not a sum of discomfort costs. The demand-load experiment uses the largest size budget for each generated demand.
+The budget experiment uses the requested size budgets \(\beta \in \{0,5,10,15,20,25,30,35\}\). Here \(\beta\) is the maximum number of relaxable edges recommended by Algorithm 1 (and the maximum number of relaxed assignments selected by the ILP); it is a count, not a sum of discomfort costs. The demand-load experiment uses the largest size budget for each generated demand.
+The seed is 42 by default. Budget/demand settings and generated sizes are recorded per setting in the CSVs; the seed and runtime-measurement scope are documented in the experiment analysis report. The command prints a short run summary to the terminal.
+
+Run a small three-course example sampled from the processed Ariel data separately:
+
+```bash
+python3 -m examples.small_example
+```
+
+It uses three real course meetings and three real rooms at the same time slot, retaining the actual compatibility and discomfort edges from the Ariel graph. It prints and validates the Baseline, SNH-SB recommendations, and ILP assignments. The unit tests also cover empty inputs, zero feasible matches, zero budget, resource shortage, and SNH-SB guarantees on all two-agent/three-resource graphs.
 
 ## Ariel data and graph
 
@@ -54,6 +62,16 @@ The pipeline validates edge eligibility, unique room assignments, budget complia
 /Library/Frameworks/Python.framework/Versions/3.12/bin/python3 -m unittest discover -s tests -v
 ```
 
+## Reports and presentation
+
+The English milestone reports and class presentation are in `reports/`. Build the three page-limited PDFs and PowerPoint with Pandoc and Google Chrome installed:
+
+```bash
+/Library/Frameworks/Python.framework/Versions/3.12/bin/python3 reports/build_deliverables.py
+```
+
+The build checks the design report (maximum 3 pages), experiment analysis (maximum 4 pages), final report (maximum 2 pages), and that the presentation contains slides and embedded experiment figures. The team contribution split remains a placeholder for the authors to complete.
+
 ## Code structure
 
 - [`src/models.py`](src/models.py) — allocation graph models.
@@ -65,24 +83,9 @@ The pipeline validates edge eligibility, unique room assignments, budget complia
 - [`src/validator.py`](src/validator.py) — independent matching, recommendation, and budget validation.
 - [`run_all.py`](run_all.py) — entry point for the Ariel experiments.
 - [`tests/`](tests/) — unit tests.
-- [`third_party/facilitating-matches-paper/`](third_party/facilitating-matches-paper/) — pinned upstream research code as a Git submodule.
 
 See [`DESIGN.md`](DESIGN.md) for the model, worked example, and paper adaptation. The original topic proposal is preserved in [`PROPOSAL.md`](PROPOSAL.md).
 
 ## Paper implementation
 
-The authors' repository is included as a Git submodule at `third_party/facilitating-matches-paper/`, pinned to commit `7457b972c7d4b04b724abe916266b997a659be3d`. It retains the authors' MIT `LICENSE` and source history; do not remove the license or attribution when updating or reusing its code.
-
-Clone this project with the submodule:
-
-```bash
-git clone --recurse-submodules <this-repository-url>
-```
-
-If you already cloned the project without submodules:
-
-```bash
-git submodule update --init --recursive
-```
-
-The upstream code is an experimental pipeline (`util.py`, preprocessing modules, and figure scripts), not a standalone package or direct loader for our processed course CSVs. Its helpers expect multidimensional preference/attribute data; our adapter uses the paper's SNH-SB weighted-matching and dummy-agent procedure on our explicit per-pair discomfort costs. The upstream submodule, its source history, and MIT license are preserved.
+The project implements the paper's SNH-SB weighted-matching and dummy-agent procedure in an Ariel-specific adapter. The authors' public source is cited in [`DESIGN.md`](DESIGN.md), but is not bundled because its experimental pipeline and data loaders do not directly support the Ariel CSV format.

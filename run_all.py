@@ -29,7 +29,7 @@ def main(arguments: list[str] | None = None) -> int:
         "--output-dir",
         type=Path,
         default=Path("outputs/experiments"),
-        help="Directory for CSV summaries, figures, and run summary",
+        help="Directory for experiment CSV tables and figures",
     )
     parser.add_argument(
         "--seed",

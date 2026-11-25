@@ -11,7 +11,7 @@ from src.models import AllocationInstance
 from src.validator import MatchingValidator
 
 
-DEFAULT_BUDGETS = (0, 1, 2, 3, 5, 10, 20)
+DEFAULT_BUDGETS = (0, 5, 10, 15, 20, 25, 30, 35)
 DEFAULT_DEMAND_LOADS = (0.01, 0.02, 0.03, 0.05, 0.08, 0.1)
 LOGGER = logging.getLogger(__name__)
 
@@ -34,8 +34,7 @@ def run_pipeline(
 
     original = loader.load(courses_path, rooms_path)
     baseline_count = len(baseline_matcher.solve(original))
-    maximum_budget = min(len(original.agents), len(original.resources))
-    budgets = _budget_values(maximum_budget)
+    budgets = DEFAULT_BUDGETS
     budget_rows = []
     LOGGER.info(
         "Ariel graph: %d courses, %d room-time resources, %d hard edges, "
@@ -138,15 +137,6 @@ def run_pipeline(
     return summary
 
 
-def _budget_values(maximum_budget: int) -> tuple[int, ...]:
-    if maximum_budget < 0:
-        raise ValueError("Maximum relaxation budget must be non-negative")
-    values = {budget for budget in DEFAULT_BUDGETS if budget <= maximum_budget}
-    values.update(round(maximum_budget * fraction) for fraction in (0.25, 0.5, 0.75))
-    values.add(maximum_budget)
-    return tuple(sorted(values))
-
-
 def _validate_ordering(baseline: int, algorithm1: int, ilp: int) -> None:
     if not baseline <= algorithm1 <= ilp:
         raise ValueError(
@@ -240,7 +230,7 @@ def _save_figures(
     _style_plot_axis(budget_axis)
     budget_axis.legend(frameon=False, loc="lower left", fontsize=10)
     budget_figure.tight_layout()
-    budget_path = output_dir / "figure1_budget.png"
+    budget_path = output_dir / "figure1.png"
     budget_figure.savefig(budget_path, dpi=300, bbox_inches="tight")
     plt.close(budget_figure)
 
@@ -268,7 +258,7 @@ def _save_figures(
     _style_plot_axis(demand_axis)
     demand_axis.legend(frameon=False, loc="lower left", fontsize=10)
     demand_figure.tight_layout()
-    demand_path = output_dir / "figure2_demand_load.png"
+    demand_path = output_dir / "figure2.png"
     demand_figure.savefig(demand_path, dpi=300, bbox_inches="tight")
     plt.close(demand_figure)
     return budget_path, demand_path

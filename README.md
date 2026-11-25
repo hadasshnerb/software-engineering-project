@@ -1,83 +1,73 @@
 # Facilitating Matches on Allocation Platforms
 
-A Python project for comparing course-to-classroom allocation methods. It currently includes **Baseline**, an unweighted maximum-cardinality matching, and a project-adapted implementation of the paper's **Algorithm 1 (SNH-SB)**.
+A Python project for comparing course-to-classroom allocation methods on the Ariel University schedule. It includes a paper-adapted **Algorithm 1 (SNH-SB)**, a no-relaxation baseline, and a budget-constrained **ILP upper bound**.
 
 ## Requirements
 
 - Python 3.10 or later
-- Install the NetworkX dependency with `python3 -m pip install -r requirements.txt`.
+- Install dependencies with `python3 -m pip install -r requirements.txt`.
 
 ## Run
 
-From the repository root, run both implemented algorithms on the included example:
+Run the complete Ariel dataset pipeline from the repository root:
 
 ```bash
 python3 run_all.py
 ```
 
-Choose one algorithm with `--algorithm baseline` or `--algorithm algorithm1`. For example:
+The pipeline constructs the graph, checks each solution, runs budget and demand-load experiments, and saves:
 
-```bash
-python3 run_all.py --algorithm baseline
-python3 run_all.py --algorithm algorithm1 --budget 1 --budget-mode size
-```
+* `budget_experiment.csv` and `demand_experiment.csv` — method scores and graph counts.
+* `figure1_budget.png` and `figure2_demand_load.png` — publication-resolution plots (saved only; no interactive plotting).
+* `run_summary.json` — inputs, graph sizes, and output paths.
 
-Algorithm 1 accepts either a **size** budget (maximum number of recommendations) or a **discomfort** budget (maximum sum of recommendation costs). Size is the default. If omitted, the budget permits up to the maximum possible number of recommendations. The cost model is currently provisional; use `--budget-mode discomfort` only with that caveat in mind.
+Outputs are written to `outputs/experiments/` by default. Override the Ariel input files, output folder, or demand sampling seed with `--courses`, `--rooms`, `--output-dir`, and `--seed`.
 
-Provide another instance by specifying both CSV files:
+The pipeline uses size budgets (maximum recommendation count) for a consistent comparison.
 
-```bash
-python3 run_all.py --algorithm all \
-  --courses path/to/courses.csv \
-  --rooms path/to/rooms.csv
-```
+## Ariel data and graph
 
-The command prints JSON containing each algorithm's assignments and unassigned requests. Algorithm 1 also reports its recommendations, budget, and summed recommendation cost.
+The active inputs are `data/processed/courses.csv` and `data/processed/rooms.csv`. The original university schedule PDF is retained at `data/raw_data/dataset.pdf`.
 
-## Input CSV format
+| File | Exact columns | Rows |
+|---|---|---:|
+| `courses.csv` | `code,name,planned_registered_students,period,weekday,start_time,end_time` | 235 |
+| `rooms.csv` | `Building,Floor,Room,Capacity` | 82 |
 
-The example files are in [`data/example/`](data/example/); their capacity values are synthetic and for demonstration only.
+Twelve course rows were missing their day and times. The data-preparation step fills them reproducibly (seed 42), using Sunday–Thursday and class times ending by 20:00; it also normalizes times to `HH:MM`. Each course row is an agent. A resource is `(room, period, weekday, start_time)`. Since the room file has no availability calendar, every listed room is treated as available at every observed course time. Partial overlaps with different start times are not modeled.
 
-The layout follows the paper's separate course-group and classroom tables. Each row in `courses.csv` represents one meeting/request. `group_id` is the request ID when it appears once; repeated group IDs are treated as separate meetings and receive a row-order suffix. An optional `meeting_id` column can be supplied to set those suffixes explicitly. Each meeting is assigned independently.
+The course file has no preferred-room or preferred-building column, so location preferences are intentionally ignored. A hard edge requires an exact period/day/start-time match and room capacity from enrollment to 1.35 times enrollment. A relaxable edge allows capacity mismatch between 0.75 and 2 times enrollment, with proportional integer discomfort; more extreme mismatches are excluded. A zero-enrollment course has no capacity discomfort.
 
-`courses.csv` uses the requested columns:
+There are 110 distinct course time slots, giving 9,020 room-time resources; the observed course/resource ratio is about 0.026. Demand experiments use ratios from 0.01 to 0.10, sampling/repeating observed course templates with seed 42 to cover low through higher demand.
 
-| Column | Meaning |
-|---|---|
-| `group_id` | Course-group/request ID. |
-| `code` | Course code. |
-| `planned_registered_students` | Planned student count used to calculate the preferred capacity range. |
-| `period`, `weekday`, `start_time`, `end_time` | Exact scheduled time slot. Times use 24-hour `HH:MM`. |
+## Allocation methods
 
-Each row represents one meeting. If a `group_id` repeats, meetings receive a row-order suffix in their internal request IDs. An optional `meeting_id` column can override these suffixes.
+* **Baseline:** maximum-cardinality matching on hard edges only.
+* **Algorithm 1 (SNH-SB):** the existing paper-adapted weighted matching/dummy-agent procedure selects relaxations; a maximum-cardinality matching then runs over hard edges and selected recommendations.
+* **ILP:** binary edge variables maximize matched agents, with at-most-one assignment per agent/resource and a relaxation budget. The ILP does not impose participation guarantees; it is an upper bound under the same budget.
 
-`rooms.csv` uses the requested columns: `classrooms_eng_id,Region,Building,Room,Capacity`. The room identity fields and capacity are used for allocation; region, building, and room number are retained as metadata. `Capacity` is the maximum number of students the room can hold.
-
-The loader creates a separate room-time resource for every room and exact time slot in the course data. Meetings in the same period, weekday, and identical time range compete for the same room. A room may be reused at another time. This version does not treat partially overlapping but non-identical time ranges as conflicts.
-
-For the capacity attribute, the loader follows the paper's preference bands: the preferred minimum is the planned student count rounded down to a multiple of 10; the preferred maximum is 4/3 of that count rounded down to a multiple of 10, capped at 270. Room capacity is likewise grouped into 10-seat bands. A room within the preferred range creates a compatible edge; each 10-seat band below the minimum or above the maximum adds one relaxation-cost unit. This project currently models capacity only, not the paper's region and accessibility preferences.
-
-In this project, assigning a course to a room smaller than its planned student count is allowed and represented as a relaxable edge with a capacity discomfort cost. The cost bands are the current scoring assumption and should be replaced if the institution provides a specific penalty scale. Baseline computes an unweighted maximum-cardinality matching using only compatible edges; it does not calculate or optimize costs. The relaxation costs are available for Algorithm 1 and the ILP.
+The pipeline validates edge eligibility, unique room assignments, budget compliance, and `Baseline <= Algorithm 1 <= ILP` for every data point. The current methods optimize matching size, not actual room preference satisfaction.
 
 ## Run tests
 
 ```bash
-python3 -m unittest discover -s tests -v
+/Library/Frameworks/Python.framework/Versions/3.12/bin/python3 -m unittest discover -s tests -v
 ```
 
 ## Code structure
 
-- [`src/models.py`](src/models.py) — allocation, meeting, and classroom domain models.
-- [`src/data_loader.py`](src/data_loader.py) — `CourseDataLoader`.
+- [`src/models.py`](src/models.py) — allocation graph models.
 - [`src/algorithms/baseline.py`](src/algorithms/baseline.py) — `BaselineMatcher`.
 - [`src/algorithms/algorithm1.py`](src/algorithms/algorithm1.py) — project adapter for Algorithm 1 SNH-SB.
+- [`src/algorithms/ilp.py`](src/algorithms/ilp.py) — budgeted ILP maximum matching.
+- [`src/ariel_data.py`](src/ariel_data.py) — Ariel CSV graph builder and controlled demand generator.
+- [`src/pipeline.py`](src/pipeline.py) — experiments, CSV export, validation, and saved figures.
 - [`src/validator.py`](src/validator.py) — independent matching, recommendation, and budget validation.
-- [`src/experiments.py`](src/experiments.py) — experiment runners and result models.
-- [`run_all.py`](run_all.py) — command-line entry point for one or all implemented algorithms.
+- [`run_all.py`](run_all.py) — entry point for the Ariel experiments.
 - [`tests/`](tests/) — unit tests.
 - [`third_party/facilitating-matches-paper/`](third_party/facilitating-matches-paper/) — pinned upstream research code as a Git submodule.
 
-See [`DESIGN.md`](DESIGN.md) for the model, component diagram, worked example, and implementation plan. The original topic proposal is preserved in [`PROPOSAL.md`](PROPOSAL.md).
+See [`DESIGN.md`](DESIGN.md) for the model, worked example, and paper adaptation. The original topic proposal is preserved in [`PROPOSAL.md`](PROPOSAL.md).
 
 ## Paper implementation
 
@@ -95,4 +85,4 @@ If you already cloned the project without submodules:
 git submodule update --init --recursive
 ```
 
-The upstream code is an experimental pipeline (`util.py`, preprocessing modules, and figure scripts), not a standalone package or a direct loader for our simplified course CSVs. Its helpers expect multidimensional preference/attribute data, while our input already provides a cost on each course-room pair. The integration in [`src/algorithms/algorithm1.py`](src/algorithms/algorithm1.py) adapts the paper's SNH-SB weighted-matching and dummy-agent procedure to this model, and uses NetworkX for maximum-weight and maximum-cardinality matching. It is not a direct invocation of the upstream figure scripts.
+The upstream code is an experimental pipeline (`util.py`, preprocessing modules, and figure scripts), not a standalone package or direct loader for our processed course CSVs. Its helpers expect multidimensional preference/attribute data; our adapter uses the paper's SNH-SB weighted-matching and dummy-agent procedure on our explicit per-pair discomfort costs. The upstream submodule, its source history, and MIT license are preserved.

@@ -3,9 +3,9 @@ import unittest
 
 import networkx as nx
 
-from src.algorithms import Algorithm1Matcher
-from src.experiments import Algorithm1ExperimentRunner
+from src.algorithms import Algorithm1Matcher, ILPMatcher
 from src.models import AllocationEdge, AllocationInstance
+from src.validator import MatchingValidator
 
 
 class Algorithm1MatcherTests(unittest.TestCase):
@@ -121,20 +121,6 @@ class Algorithm1MatcherTests(unittest.TestCase):
                             self.assertTrue(base_guaranteed <= guaranteed)
                             self.assertTrue(relaxers <= guaranteed)
 
-    def test_runner_reports_recommendations_and_cost(self):
-        instance = AllocationInstance(
-            agents=("c1",),
-            resources=("r1",),
-            edges=(AllocationEdge("c1", "r1", "relaxable", 2.0),),
-        )
-
-        result = Algorithm1ExperimentRunner().run_instance(instance, budget=1)
-
-        self.assertEqual(result.assignment_count, 1)
-        self.assertEqual(result.recommendations, (("c1", "r1"),))
-        self.assertEqual(result.relaxation_cost, 2.0)
-
-
 def _guaranteed_agents(agents, resources, edges):
     graph = nx.Graph()
     graph.add_nodes_from(agents, bipartite=0)
@@ -155,6 +141,41 @@ def _guaranteed_agents(agents, resources, edges):
         if reduced_size < maximum_size:
             guaranteed.add(agent)
     return guaranteed
+
+
+class ILPMatcherTests(unittest.TestCase):
+    def setUp(self):
+        self.matcher = ILPMatcher()
+
+    def test_handles_empty_and_zero_feasible_match_inputs(self):
+        instances = (
+            AllocationInstance(agents=(), resources=("r1",), edges=()),
+            AllocationInstance(agents=("c1",), resources=(), edges=()),
+            AllocationInstance(agents=("c1",), resources=("r1",), edges=()),
+        )
+        for instance in instances:
+            with self.subTest(instance=instance):
+                self.assertEqual(self.matcher.solve(instance, budget=0), {})
+
+    def test_budgeted_solution_is_a_valid_matching_and_respects_zero_budget(self):
+        instance = AllocationInstance(
+            agents=("c1", "c2", "c3"),
+            resources=("r1", "r2"),
+            edges=(
+                AllocationEdge("c1", "r1", "compatible"),
+                AllocationEdge("c2", "r2", "relaxable", 1.0),
+                AllocationEdge("c3", "r2", "relaxable", 1.0),
+            ),
+        )
+
+        no_relaxations = self.matcher.solve(instance, budget=0)
+        with_relaxations = self.matcher.solve(instance, budget=1)
+
+        self.assertEqual(len(no_relaxations), 1)
+        self.assertEqual(len(with_relaxations), 2)
+        self.assertEqual(len(set(with_relaxations.values())), 2)
+        MatchingValidator().validate_ilp(instance, no_relaxations, budget=0)
+        MatchingValidator().validate_ilp(instance, with_relaxations, budget=1)
 
 
 if __name__ == "__main__":

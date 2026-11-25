@@ -35,15 +35,11 @@ class AllocationInstance:
     agents: tuple[str, ...]
     resources: tuple[str, ...]
     edges: tuple[AllocationEdge, ...]
-    meetings: tuple[CourseMeeting, ...] = ()
-    classrooms: tuple[Classroom, ...] = ()
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "agents", tuple(self.agents))
         object.__setattr__(self, "resources", tuple(self.resources))
         object.__setattr__(self, "edges", tuple(self.edges))
-        object.__setattr__(self, "meetings", tuple(self.meetings))
-        object.__setattr__(self, "classrooms", tuple(self.classrooms))
 
         if len(set(self.agents)) != len(self.agents):
             raise ValueError("Agent IDs must be unique")
@@ -79,46 +75,3 @@ class AllocationInstance:
     @property
     def relaxable_edges(self) -> tuple[AllocationEdge, ...]:
         return tuple(edge for edge in self.edges if edge.status == "relaxable")
-
-
-@dataclass(frozen=True)
-class CourseMeeting:
-    group_id: str
-    meeting_id: str
-    code: str
-    course_name: str
-    credits: float
-    weekly_hours: float
-    planned_registered_students: int
-    actual_enrollment: int
-    waitlist: int
-    period: str
-    weekday: str
-    start_time: str
-    end_time: str
-    current_room: str
-    instructor: str
-    branch: str
-
-    @property
-    def request_id(self) -> str:
-        if not self.meeting_id:
-            return self.group_id
-        return f"{self.group_id}:{self.meeting_id}"
-
-    @property
-    def time_slot_id(self) -> str:
-        return (
-            f"{self.period}|{self.weekday}|"
-            f"{self.start_time}-{self.end_time}"
-        )
-
-
-@dataclass(frozen=True)
-class Classroom:
-    classroom_id: str
-    region: str
-    building: str
-    room: str
-    capacity: int
-    accessories: tuple[str, ...]

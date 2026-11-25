@@ -40,7 +40,12 @@ class Algorithm1Matcher:
 
         graph = nx.Graph()
         graph.add_nodes_from(instance.agents, bipartite=0)
-        graph.add_nodes_from(instance.resources, bipartite=1)
+        active_resources = {
+            resource for _, resource in compatible
+        } | {
+            resource for _, resource in relaxable
+        }
+        graph.add_nodes_from(active_resources, bipartite=1)
 
         original_weight = (len(instance.agents) + 1) ** 2
         for agent, resource in instance.compatible_edges:
@@ -60,14 +65,23 @@ class Algorithm1Matcher:
             )
 
         recommendations: tuple[tuple[str, str], ...] = ()
-        max_dummies = len(instance.resources)
+        # Isolated resources absorb dummy agents without competing with real edges.
+        isolated_resources = len(resources - active_resources)
+        max_dummies = max(
+            0,
+            min(len(instance.agents), len(instance.resources))
+            - isolated_resources,
+        )
+        lower_bound = 0
+        upper_bound = max_dummies
 
-        for dummy_count in range(max_dummies + 1):
+        while lower_bound <= upper_bound:
+            dummy_count = (lower_bound + upper_bound) // 2
             weighted_graph = graph.copy()
             for index in range(dummy_count):
                 dummy = ("paper-algorithm-dummy", index)
                 weighted_graph.add_node(dummy, bipartite=0)
-                for resource in instance.resources:
+                for resource in active_resources:
                     weighted_graph.add_edge(
                         dummy, resource, weight=len(instance.agents) + 1
                     )
@@ -93,7 +107,9 @@ class Algorithm1Matcher:
             )
             if budget_used <= budget:
                 recommendations = tuple(sorted(chosen))
-                break
+                upper_bound = dummy_count - 1
+            else:
+                lower_bound = dummy_count + 1
 
         allowed_edges = compatible | set(recommendations)
         allocation_graph = nx.Graph()

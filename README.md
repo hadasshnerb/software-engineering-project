@@ -23,12 +23,12 @@ The pipeline constructs the graph, checks each solution, runs budget and demand-
 Outputs are written to `outputs/experiments/` by default. Override the Ariel input files, output folder, or demand sampling seed with `--courses`, `--rooms`, `--output-dir`, and `--seed`.
 
 The budget experiment uses the requested size budgets \(\beta \in \{0,5,10,15,20,25,30,35\}\). Here \(\beta\) is the maximum number of relaxable edges recommended by Algorithm 1 (and the maximum number of relaxed assignments selected by the ILP); it is a count, not a sum of discomfort costs. The demand-load experiment uses the largest size budget for each generated demand.
-The seed is 42 by default. Budget/demand settings and generated sizes are recorded per setting in the CSVs; the seed and runtime-measurement scope are documented in the experiment analysis report. The command prints a short run summary to the terminal.
+The seed is 42 by default. Budget/demand settings and generated sizes are recorded per setting in the CSVs; the seed and runtime-measurement scope are documented here. The command prints a short run summary to the terminal.
 
 Run a small three-course example sampled from the processed Ariel data separately:
 
 ```bash
-python3 -m examples.small_example
+python3 -m data.small_example
 ```
 
 It uses three real course meetings and three real rooms at the same time slot, retaining the actual compatibility and discomfort edges from the Ariel graph. It prints and validates the Baseline, SNH-SB recommendations, and ILP assignments. The unit tests also cover empty inputs, zero feasible matches, zero budget, resource shortage, and SNH-SB guarantees on all two-agent/three-resource graphs.
@@ -39,12 +39,12 @@ The active inputs are `data/processed/courses.csv` and `data/processed/rooms.csv
 
 | File | Exact columns | Rows |
 |---|---|---:|
-| `courses.csv` | `code,name,planned_registered_students,period,weekday,start_time,end_time` | 235 |
+| `courses.csv` | `code,name,planned_registered_students,period,weekday,start_time,end_time,preferred_buildings` | 235 |
 | `rooms.csv` | `Building,Floor,Room,Capacity` | 82 |
 
 Twelve course rows were missing their day and times. The data-preparation step fills them reproducibly (seed 42), using Sunday–Thursday and class times ending by 20:00; it also normalizes times to `HH:MM`. Each course row is an agent. A resource is `(room, period, weekday, start_time)`. Since the room file has no availability calendar, every listed room is treated as available at every observed course time. Partial overlaps with different start times are not modeled.
 
-The course file has no preferred-room or preferred-building column, so location preferences are intentionally ignored. A hard edge requires an exact period/day/start-time match and room capacity \(c\) between enrollment \(n\) and \(1.35n\). A relaxable edge is allowed when \(0.75n \le c \le 2n\), outside the hard range. Its integer discomfort is \(\rho=\max(1,\lceil 10(n-c)/n\rceil)\) when \(c<n\), or \(\rho=\max(1,\lceil 10(c-1.35n)/n\rceil)\) when \(c>1.35n\). Thus each cost point represents a started 10% of enrollment beyond the hard range. More extreme mismatches are excluded. A zero-enrollment course has no capacity discomfort.
+`preferred_buildings` is an optional semicolon-separated list of building codes from `rooms.csv` (for example, `58;51`); listed buildings are equally preferred. A blank value is neutral and adds no preference constraint. A hard edge requires an exact period/day/start-time match, capacity \(n \le c \le 1.35n\), and (when specified) one of the preferred buildings. An edge in another building is relaxable, with an added discomfort of 1, provided the capacity is within the existing relaxable range \(0.75n \le c \le 2n\). Capacity discomfort is \(\max(1,\lceil 10(n-c)/n\rceil)\) when \(c<n\), or \(\max(1,\lceil 10(c-1.35n)/n\rceil)\) when \(c>1.35n\); building and capacity discomforts are added. No building-distance mapping is available, so every non-preferred building has the same extra cost. More extreme capacity mismatches are excluded. The loader also accepts the earlier singular `preferred_building` column.
 
 There are 110 distinct course time slots, giving 9,020 room-time resources; the observed course/resource ratio is about 0.026. Demand experiments use ratios from 0.01 to 0.10, sampling/repeating observed course templates with seed 42 to cover low through higher demand.
 

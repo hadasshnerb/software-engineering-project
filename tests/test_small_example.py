@@ -1,6 +1,6 @@
 import unittest
 
-from examples.small_example import run_example
+from data.small_example import run_example
 
 
 class SmallExampleTests(unittest.TestCase):

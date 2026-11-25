@@ -28,7 +28,7 @@ Thus, agents guaranteed an assignment before the advice remain guaranteed one, a
 
 **Data mapping assumption:** each course-table row represents one scheduled meeting and is a separate assignment request. For the Ariel pipeline, a room–semester/day/start-time tuple is a resource; requests in the same period, weekday, and start time compete for it. Partially overlapping meetings with different start times are not modeled as conflicts.
 
-The project supports only `data/processed/courses.csv` and `data/processed/rooms.csv`. Missing course schedules are filled deterministically on weekdays with end times no later than 20:00. `ArielDataLoader` creates a resource for every room and observed period/day/start-time tuple. Since the course file has no preferred room or building, location preferences are ignored. For enrollment \(n>0\) and room capacity \(c\), a hard edge requires \(n \le c \le 1.35n\). A relaxable edge is allowed for \(0.75n \le c \le 2n\) outside that range, with \(\rho=\max(1,\lceil10(n-c)/n\rceil)\) if \(c<n\), or \(\rho=\max(1,\lceil10(c-1.35n)/n\rceil)\) if \(c>1.35n\). Capacities outside the relaxable range are excluded; zero-enrollment courses have no capacity discomfort.
+The project supports only `data/processed/courses.csv` and `data/processed/rooms.csv`. Missing course schedules are filled deterministically on weekdays with end times no later than 20:00. `ArielDataLoader` creates a resource for every room and observed period/day/start-time tuple. The optional `preferred_buildings` field accepts semicolon-separated building codes from the room inventory; codes in the list are equally preferred, while a blank field is neutral. For enrollment \(n>0\) and room capacity \(c\), a hard edge requires \(n \le c \le 1.35n\) and, if preferences are specified, a listed building. A different building makes an otherwise capacity-acceptable edge relaxable and adds 1 to its discomfort. Capacity discomfort remains \(\max(1,\lceil10(n-c)/n\rceil)\) if \(c<n\), or \(\max(1,\lceil10(c-1.35n)/n\rceil)\) if \(c>1.35n\), for \(0.75n \le c \le 2n\) outside the hard range; if both capacity and building are relaxed, their costs are added. Capacities outside the relaxable range are excluded. A zero-enrollment course has no capacity discomfort, though a non-preferred building still incurs its building penalty. The loader accepts the earlier singular `preferred_building` field for compatibility.
 
 ## 2. Components and Data Flow
 
@@ -79,7 +79,7 @@ The runnable example loads the processed Ariel CSVs and takes the induced subgra
 
 At size budget \(\beta=1\), Baseline assigns the first course to room 51.4.55 and the second to room 58.2.12, for two matches. SNH-SB recommends assigning course 7023121-03 to room 53.3.52 and reaches three matches; the ILP also reaches three. The example runs all three implementations and checks edge eligibility, unique room use, and budget compliance.
 
-Run it with `python3 -m examples.small_example`. The automated test suite separately checks the SNH-SB guarantee conditions on all two-agent/three-resource graphs.
+Run it with `python3 -m data.small_example`. The automated test suite separately checks the SNH-SB guarantee conditions on all two-agent/three-resource graphs.
 
 ## 4. Correctness Checks and Experiments
 

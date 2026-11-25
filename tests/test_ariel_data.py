@@ -76,6 +76,96 @@ class ArielDataLoaderTests(unittest.TestCase):
         self.assertEqual(scaled_once, scaled_twice)
         self.assertEqual(len(scaled_once.resources), 4)
 
+    def test_building_preference_list_is_equally_preferred_and_blank_is_neutral(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            courses_path = root / "courses.csv"
+            rooms_path = root / "rooms.csv"
+            courses_path.write_text(
+                "code,planned_registered_students,period,weekday,start_time,"
+                "end_time,preferred_buildings\n"
+                "A,40,Sem_A,Tuesday,09:00,11:00,10\n"
+                "B,40,Sem_A,Tuesday,09:00,11:00,\n"
+                "C,40,Sem_A,Tuesday,09:00,11:00,10;11\n",
+                encoding="utf-8",
+            )
+            rooms_path.write_text(
+                "Building,Floor,Room,Capacity\n"
+                "10,1,1,40\n"
+                "11,1,2,40\n"
+                "12,1,3,35\n",
+                encoding="utf-8",
+            )
+
+            instance = ArielDataLoader().load(courses_path, rooms_path)
+
+        agents = {agent.split("@", 1)[0]: agent for agent in instance.agents}
+        course_a, course_b, course_c = (
+            agents["A"],
+            agents["B"],
+            agents["C"],
+        )
+        preferred_room = "10.1.1@Sem_A|Tuesday|09:00"
+        other_room = "11.1.2@Sem_A|Tuesday|09:00"
+        undersized_other_room = "12.1.3@Sem_A|Tuesday|09:00"
+        self.assertIn((course_a, preferred_room), instance.compatible_edges)
+        self.assertIn((course_b, preferred_room), instance.compatible_edges)
+        self.assertIn((course_b, other_room), instance.compatible_edges)
+        self.assertIn((course_c, preferred_room), instance.compatible_edges)
+        self.assertIn((course_c, other_room), instance.compatible_edges)
+        self.assertEqual(
+            {
+                (edge.agent_id, edge.resource_id): edge.relaxation_cost
+                for edge in instance.relaxable_edges
+            },
+            {
+                (course_a, other_room): 1.0,
+                (course_a, undersized_other_room): 3.0,
+                (course_b, undersized_other_room): 2.0,
+                (course_c, undersized_other_room): 3.0,
+            },
+        )
+
+    def test_rejects_unknown_preferred_building(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            courses_path = root / "courses.csv"
+            rooms_path = root / "rooms.csv"
+            courses_path.write_text(
+                "code,planned_registered_students,period,weekday,start_time,"
+                "end_time,preferred_buildings\n"
+                "A,40,Sem_A,Tuesday,09:00,11:00,99\n",
+                encoding="utf-8",
+            )
+            rooms_path.write_text(
+                "Building,Floor,Room,Capacity\n10,1,1,40\n",
+                encoding="utf-8",
+            )
+
+            with self.assertRaisesRegex(ValueError, "Unknown preferred building"):
+                ArielDataLoader().load(courses_path, rooms_path)
+
+    def test_accepts_legacy_singular_preferred_building_column(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            courses_path = root / "courses.csv"
+            rooms_path = root / "rooms.csv"
+            courses_path.write_text(
+                "code,planned_registered_students,period,weekday,start_time,"
+                "end_time,preferred_building\n"
+                "A,40,Sem_A,Tuesday,09:00,11:00,10\n",
+                encoding="utf-8",
+            )
+            rooms_path.write_text(
+                "Building,Floor,Room,Capacity\n10,1,1,40\n11,1,2,40\n",
+                encoding="utf-8",
+            )
+
+            instance = ArielDataLoader().load(courses_path, rooms_path)
+
+        self.assertEqual(len(instance.compatible_edges), 1)
+        self.assertEqual(len(instance.relaxable_edges), 1)
+
     def test_loads_the_processed_ariel_dataset(self):
         root = Path(__file__).resolve().parents[1]
         instance = ArielDataLoader().load(

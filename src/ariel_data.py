@@ -15,6 +15,7 @@ _WEEKDAYS = ("Sunday", "Monday", "Tuesday", "Wednesday", "Thursday")
 _EARLIEST_START = 8 * 60
 _LATEST_START = 18 * 60
 _LATEST_END = 20 * 60
+_PREFERRED_BUILDING_MISMATCH_COST = 1
 
 
 def fill_missing_course_schedule(
@@ -171,6 +172,7 @@ class _Meeting:
     day: str
     start_time: str
     students: int
+    preferred_buildings: frozenset[str]
 
     @property
     def slot(self) -> tuple[str, str, str]:
@@ -180,6 +182,7 @@ class _Meeting:
 @dataclass(frozen=True)
 class _Room:
     room_id: str
+    building_id: str
     capacity: int
 
 
@@ -195,6 +198,19 @@ class ArielDataLoader:
     ) -> AllocationInstance:
         meetings = self._load_meetings(courses_path)
         rooms = tuple(self._load_rooms(rooms_path).values())
+        available_buildings = {room.building_id for room in rooms}
+        unknown_buildings = sorted(
+            {
+                building_id
+                for meeting in meetings
+                for building_id in meeting.preferred_buildings
+                if building_id not in available_buildings
+            }
+        )
+        if unknown_buildings:
+            raise ValueError(
+                "Unknown preferred building(s): " + ", ".join(unknown_buildings)
+            )
         slots = tuple(dict.fromkeys(meeting.slot for meeting in meetings))
         resources_by_slot = {slot: rooms for slot in slots}
         resource_ids = {
@@ -216,9 +232,16 @@ class ArielDataLoader:
         for meeting in meetings:
             for room in resources_by_slot.get(meeting.slot, ()):
                 resource_id = resource_ids[(*meeting.slot, room.room_id)]
-                cost = self._discomfort_cost(meeting.students, room)
-                if cost is None:
+                capacity_cost = self._discomfort_cost(meeting.students, room)
+                if capacity_cost is None:
                     continue
+                building_cost = (
+                    _PREFERRED_BUILDING_MISMATCH_COST
+                    if meeting.preferred_buildings
+                    and room.building_id not in meeting.preferred_buildings
+                    else 0
+                )
+                cost = capacity_cost + building_cost
                 edges.append(
                     AllocationEdge(
                         meeting.source_id,
@@ -262,6 +285,7 @@ class ArielDataLoader:
                     students=cls._nonnegative_int(
                         row, "planned_registered_students", row_number
                     ),
+                    preferred_buildings=cls._preferred_buildings(row, row_number),
                 )
             )
         return meetings
@@ -271,6 +295,7 @@ class ArielDataLoader:
         rows = cls._read_rows(path, {"Building", "Floor", "Room", "Capacity"})
         rooms: dict[str, _Room] = {}
         for row_number, row in enumerate(rows, start=2):
+            building_id = cls._required(row, "Building", row_number)
             room_id = cls._normalize_room_id(
                 ".".join(
                     cls._required(row, column, row_number)
@@ -281,6 +306,7 @@ class ArielDataLoader:
                 raise ValueError(f"Duplicate room ID on line {row_number}: {room_id}")
             rooms[room_id] = _Room(
                 room_id=room_id,
+                building_id=building_id,
                 capacity=cls._positive_int(row, "Capacity", row_number),
             )
         return rooms
@@ -317,6 +343,31 @@ class ArielDataLoader:
     def _optional(row: dict[str, str], column: str) -> str:
         value = row.get(column, "").strip()
         return "" if value.upper() == "NULL" or value == "-" else value
+
+    @classmethod
+    def _preferred_buildings(
+        cls, row: dict[str, str], line_number: int
+    ) -> frozenset[str]:
+        plural_value = cls._optional(row, "preferred_buildings")
+        singular_value = cls._optional(row, "preferred_building")
+        if plural_value and singular_value:
+            raise ValueError(
+                f"Use only one preferred-building column on line {line_number}"
+            )
+        value = plural_value or singular_value
+        if not value:
+            return frozenset()
+
+        building_ids = [building.strip() for building in value.split(";")]
+        if any(not building_id for building_id in building_ids):
+            raise ValueError(
+                f"Empty preferred building in list on line {line_number}"
+            )
+        if len(set(building_ids)) != len(building_ids):
+            raise ValueError(
+                f"Duplicate preferred building on line {line_number}"
+            )
+        return frozenset(building_ids)
 
     @classmethod
     def _nonnegative_int(
@@ -395,6 +446,7 @@ class ArielDataLoader:
                         day=meeting.day,
                         start_time=meeting.start_time,
                         students=meeting.students,
+                        preferred_buildings=meeting.preferred_buildings,
                     )
                 )
         return demand

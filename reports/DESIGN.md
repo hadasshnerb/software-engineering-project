@@ -1,6 +1,6 @@
 # Design and Initial Version
 
-This document covers the design and implementation of **Facilitating Matches on Allocation Platforms**. It is separate from the topic proposal in `PROPOSAL.md`. The project includes Baseline, a project-adapted paper Algorithm 1 (SNH-SB), and a budgeted ILP upper bound.
+This document covers the design and implementation of **Facilitating Matches on Allocation Platforms**. It is separate from the topic proposal in `PROPOSAL.md`. The project includes Baseline, all three one-to-one participation guarantees from the paper, and a budgeted ILP upper bound.
 
 ## 1. Model
 
@@ -14,7 +14,7 @@ We use the paper's **one-to-one allocation** setting: each request is an agent, 
 - \(\beta\): maximum permitted aggregate relaxation cost.
 - \(g\): the aggregation function, either **size**, \(g(\hat E)=|\hat E|\), or **total discomfort**, \(g(\hat E)=\sum_{e\in\hat E}\rho(e)\). The budget is interpreted in the corresponding units.
 
-An allocation is a matching \(M\subseteq E\cup\hat E\). The objective is to maximize its cardinality, subject to \(g(\hat E)\leq\beta\) and the participation guarantee selected for the experiment. In keeping with the paper's Algorithm 1, the planned guarantee is **strong no harm and strong benefit to relaxers (SNH-SB)**.
+An allocation is a matching \(M\subseteq E\cup\hat E\). The objective is to maximize its cardinality, subject to \(g(\hat E)\leq\beta\) and the participation guarantee selected for the experiment. The experiments compare all three one-to-one guarantees: SNH-SB, SNH-WB, and WNH-WB.
 
 For a graph \(H\), let \(\mu(H)\) be the size of a maximum matching and \(\Gamma(H)\) the agents that appear in every maximum matching of \(H\). Let \(X(F)\) denote the agents incident to at least one pair in \(F\). SNH-SB requires, for every subset \(F\subseteq\hat E\):
 
@@ -37,7 +37,7 @@ flowchart LR
     A[Ariel processed CSV files] --> B[ArielDataLoader and validation]
     B --> C[Normalized instance: X, Y, E, ER, rho, beta, g]
     C --> D[Baseline: maximum matching on E]
-    C --> E[Paper Algorithm 1: select relaxations, then match]
+    C --> E[SNH-SB, SNH-WB, WNH-WB: select relaxations, then match]
     C --> F[ILP: exact comparison method]
     D --> G[Independent solution validator]
     E --> G
@@ -52,17 +52,20 @@ flowchart LR
 | `AllocationInstance` | Provide a single validated representation of agents, resources, and compatible/relaxable edges. |
 | `BaselineMatcher` | Compute a maximum-cardinality matching using only \(E\); it does not recommend relaxations. |
 | `Algorithm1Matcher` | Select relaxable edges with the paper's SNH-SB weighted matching and dummy-agent procedure, then compute a maximum-cardinality allocation. |
+| `ParticipationMatcher` | Select recommendations under the paper's SNH-WB or WNH-WB weights and dummy-agent procedure, then compute a maximum-cardinality allocation. |
 | `ILPMatcher` | Maximize matched agents subject to one-to-one assignment and a size/discomfort budget. It intentionally imposes no participation guarantees and serves as an upper bound. |
 | `MatchingValidator` | Check matching feasibility and edge eligibility without trusting the solver's reported status. |
 | `run_pipeline` | Run the budget and demand-load sweeps, validate results, and export CSV summaries and non-interactive figures. |
 
 ### Comparison-method specifications
 
-The **baseline** is an unweighted maximum-cardinality bipartite matching on \(E\). It provides the reference assignment count and neither reads nor optimizes relaxation costs; those costs are reserved for Algorithm 1 and the ILP.
+The **baseline** is an unweighted maximum-cardinality bipartite matching on \(E\). It provides the reference assignment count and neither reads nor optimizes relaxation costs; those costs are used by the facilitator methods and the ILP.
 
 The implemented **Algorithm 1** selects a recommendation set from relaxable edges with an SNH-SB weighted matching and dummy agents, then runs an ordinary maximum-cardinality matching on the original edges plus the recommendations. The adapter omits isolated resources while selecting recommendations: they can absorb dummy agents without affecting any real assignment, avoiding dense dummy-to-resource edges. It accepts a size budget (number of recommendations) or a total-discomfort budget. Size is the default; total discomfort uses the current project-specific cost values, which are provisional until an institutional penalty scale is available.
 
-The **ILP** uses a binary variable per edge, enforces at-most-one assignment per agent and resource, and limits selected relaxable edges by the configured budget. It maximizes the number of matched agents. It does **not** impose SNH-SB; it is deliberately reported as an upper bound without participation guarantees.
+The **SNH-WB** method prevents baseline-guaranteed agents from being asked to relax, preserving strong no-harm; relaxers are guaranteed an assignment only when all recommendations are followed. **WNH-WB** uses the weaker weights without excluding baseline-guaranteed agents, so both no-harm and benefit are guaranteed only under full compliance. Both methods accept size and total-discomfort budgets.
+
+The **ILP** uses a binary variable per edge, enforces at-most-one assignment per agent and resource, and limits selected relaxable edges by the configured budget. It maximizes the number of matched agents. It does not impose participation guarantees and is deliberately reported as an upper bound.
 
 ## 3. Small Ariel-Data Example
 
@@ -77,19 +80,19 @@ The runnable example loads the processed Ariel CSVs and takes the induced subgra
 | 7023121-03 | 23 | 51.4.55 | 35 | Relaxable, \(\rho=2\) |
 | 7023121-03 | 23 | 53.3.52 | 46 | Relaxable, \(\rho=7\) |
 
-At size budget \(\beta=1\), Baseline assigns the first course to room 51.4.55 and the second to room 58.2.12, for two matches. SNH-SB recommends assigning course 7023121-03 to room 53.3.52 and reaches three matches; the ILP also reaches three. The example runs all three implementations and checks edge eligibility, unique room use, and budget compliance.
+At size budget \(\beta=1\), Baseline assigns the first course to room 51.4.55 and the second to room 58.2.12, for two matches. SNH-SB recommends assigning course 7023121-03 to room 53.3.52 and reaches three matches; the ILP also reaches three. The example runs all five methods and checks edge eligibility, unique room use, budget compliance, and the weaker methods' participation guarantees.
 
-Run it with `python3 -m data.small_example`. The automated test suite separately checks the SNH-SB guarantee conditions on all two-agent/three-resource graphs.
+Run it with `python3 -m data.small_example`. The automated test suite separately checks SNH-SB on all two-agent/three-resource graphs and validates SNH-WB and WNH-WB guarantees on focused and exhaustive small instances.
 
 ## 4. Correctness Checks and Experiments
 
-Tests cover Baseline maximum-cardinality behavior, Ariel CSV loading and demand generation, Algorithm 1 cost-aware recommendation selection and SNH-SB, the ILP, empty inputs, zero budgets, zero feasible matches, and resource shortage. Each experiment validates one-to-one resource use, graph membership, budget compliance, and the result ordering Baseline \(\leq\) Algorithm 1 \(\leq\) ILP.
+Tests cover Baseline maximum-cardinality behavior, Ariel CSV loading and demand generation, the three paper algorithms and their participation guarantees, the ILP, empty inputs, zero budgets, zero feasible matches, and resource shortage. Each experiment validates one-to-one resource use, graph membership, budget compliance, and the result ordering Baseline \(\leq\) SNH-SB \(\leq\) SNH-WB \(\leq\) WNH-WB \(\leq\) ILP.
 
-The pipeline compares results over relaxation budgets and course/resource demand loads. It saves CSV tables and two publication-ready figures to `outputs/experiments/`; figures are written without opening an interactive display.
+The pipeline compares results over relaxation budgets and course/resource demand loads. It saves CSV tables and four figures to `outputs/experiments/`. The first two figures compare allocation rates for all five methods over budget and demand. The third and fourth figures separately show additional matches from SNH-WB, WNH-WB, and ILP relative to SNH-SB, over budget and demand respectively. Each figure includes a short explanatory caption below the chart; figures are written without opening an interactive display.
 
 ## 5. Findings from the Authors' Code Repository
 
-The authors' [public code repository](https://github.com/yohayt/Facilitating-Matches-on-Allocation-Platforms) is a research pipeline rather than a standalone library. Its [README](https://github.com/yohayt/Facilitating-Matches-on-Allocation-Platforms/blob/main/README) directs users to run figure-specific scripts. The source is cited but not bundled: its data loaders expect preference attributes not present in Ariel's CSVs, so this project uses an Ariel-specific adapter of the paper's SNH-SB procedure.
+The authors' [public code repository](https://github.com/yohayt/Facilitating-Matches-on-Allocation-Platforms) is a research pipeline rather than a standalone library. Its [README](https://github.com/yohayt/Facilitating-Matches-on-Allocation-Platforms/blob/main/README) directs users to run figure-specific scripts. The source is cited but not bundled: its data loaders expect preference attributes not present in Ariel's CSVs, so this project uses Ariel-specific adapters of the three one-to-one guarantee procedures.
 
 ### What transfers to this project
 
@@ -98,7 +101,7 @@ The authors' [public code repository](https://github.com/yohayt/Facilitating-Mat
 3. **The bound has units.** The paper considers either a bound on the number of proposed relaxations or a bound on the sum of their discomforts. In the repository's experiment scripts, `budge` controls how far preference thresholds can be relaxed, while a separate `threshold` argument limits how many matched pairs use relaxed edges. The project adapter exposes a single explicit budget mode so these units are not conflated.
 4. **Matching is weighted only to choose advice.** For the paper's SNH-SB Algorithm 1, each original edge receives weight \((|X|+1)^2\); a relaxable edge \(e\) receives weight \(|X|+1-u(e)/\max_{e'\in E_R}u(e')\). Added dummy agents/resources encode the candidate relaxation bound. The selected advice consists of the relaxable edges in the computed weighted matching after dummy edges and original edges are removed. The allocation platform then runs a cardinality maximum matching on the expanded compatibility graph without those facilitator weights.
 5. **The paper supports two aggregation modes.** For size, the relaxation penalty term uses \(u(e)=1\); for total discomfort, it uses \(u(e)=\rho(e)\). The adapter implements these weighting modes. A zero maximum discomfort is handled explicitly.
-6. **Different guarantees use different algorithms/weights.** The repository has separate graph setups and paths for SNH-SB, SNH-WB, and WNH-WB. This project implements SNH-SB only.
+6. **Different guarantees use different algorithms/weights.** The repository has separate graph setups and paths for SNH-SB, SNH-WB, and WNH-WB. The project adapts all three to the Ariel graph and its edge-specific discomfort costs.
 
 ### Repository limitations for reuse
 
@@ -108,7 +111,7 @@ The authors' [public code repository](https://github.com/yohayt/Facilitating-Mat
 - Its helper for identifying agents in every maximum matching removes an agent and recomputes matching, which is a useful small-instance oracle. Its partial-compliance experiment samples subsets; that experiment is not a substitute for checking every relevant subset when validating SNH-SB on small tests.
 - Dependencies named in the repository README include NetworkX, pandas, seaborn, and matplotlib. We should add only dependencies actually needed by our implementation and experiments.
 
-### Project adaptation of SNH-SB
+### Project adaptation of the one-to-one algorithms
 
 The input model already contains compatible edges \(E\) and relaxable pairs \(E_R\) with costs \(\rho\). The adapter in `src/algorithms/algorithm1.py`:
 
@@ -118,6 +121,8 @@ The input model already contains compatible edges \(E\) and relaxable pairs \(E_
 4. Computes the final allocation using ordinary maximum-cardinality bipartite matching over \(E\cup\hat E\).
 
 The matching weights select advice; they are not utility values for the final room assignment. The upstream `relax_all` and `relax_with_bound` helpers operate on its own multidimensional preference dictionaries and cannot consume our per-pair edge costs directly, so this is a project-specific adapter of their SNH-SB weighted-matching/dummy-agent procedure, using the repository's NetworkX dependency rather than importing those helpers. Its guarantee is checked exhaustively for every two-agent/three-resource graph and all recommendation subsets. The 10-seat capacity costs remain provisional; the default budget is by recommendation count and does not rely on that uncalibrated scoring scale.
+
+`src/algorithms/participation.py` implements the other two paper variants. SNH-WB assigns negative weight to all edges of agents guaranteed in the base graph and excludes them from recommendations, retaining strong no-harm. WNH-WB uses the paper's \(n+1\) hard-edge and normalized relaxable-edge weights without that exclusion. Both use the same size/discomfort penalty normalization as SNH-SB and return an ordinary maximum-cardinality allocation on the hard edges plus recommendations.
 
 ## Sources
 

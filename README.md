@@ -1,6 +1,6 @@
 # Facilitating Matches on Allocation Platforms
 
-A Python project for comparing course-to-classroom allocation methods on the Ariel University schedule. It includes a paper-adapted **Algorithm 1 (SNH-SB)**, a no-relaxation baseline, and a budget-constrained **ILP upper bound**.
+A Python project for comparing course-to-classroom allocation methods on the Ariel University schedule. It includes all three one-to-one participation-guarantee methods from the paper (**SNH-SB**, **SNH-WB**, and **WNH-WB**), a no-relaxation baseline, and a budget-constrained **ILP upper bound**.
 
 ## Requirements
 
@@ -17,12 +17,13 @@ python3 run_all.py
 
 The pipeline constructs the graph, checks each solution, runs budget and demand-load experiments, and saves:
 
-* `budget_experiment.csv` and `demand_experiment.csv` — method scores and graph counts.
-* `figure1.png` and `figure2.png` — publication-resolution plots (saved only; no interactive plotting).
+* `budget_experiment.csv` and `demand_experiment.csv` — method scores, relaxation counts, runtimes, and graph counts.
+* `figure1.png` and `figure2.png` — allocation-rate comparisons for all five methods over budget and demand, each with a short explanation below the chart.
+* `figure3.png` and `figure4.png` — separate budget and demand comparisons showing additional matches from SNH-WB, WNH-WB, and ILP relative to SNH-SB, each with an explanation below the chart.
 
 Outputs are written to `outputs/experiments/` by default. Override the Ariel input files, output folder, or demand sampling seed with `--courses`, `--rooms`, `--output-dir`, and `--seed`.
 
-The budget experiment uses the requested size budgets \(\beta \in \{0,5,10,15,20,25,30,35\}\). Here \(\beta\) is the maximum number of relaxable edges recommended by Algorithm 1 (and the maximum number of relaxed assignments selected by the ILP); it is a count, not a sum of discomfort costs. The demand-load experiment uses the largest size budget for each generated demand.
+The budget experiment uses the requested size budgets \(\beta \in \{0,5,10,15,20,25,30,35\}\). Here \(\beta\) is the maximum number of relaxable edges recommended by each paper method (and the maximum number of relaxed assignments selected by the ILP); it is a count, not a sum of discomfort costs. The demand-load experiment uses the largest size budget for each generated demand.
 The seed is 42 by default. Budget/demand settings and generated sizes are recorded per setting in the CSVs; the seed and runtime-measurement scope are documented here. The command prints a short run summary to the terminal.
 
 Run a small three-course example sampled from the processed Ariel data separately:
@@ -31,7 +32,7 @@ Run a small three-course example sampled from the processed Ariel data separatel
 python3 -m data.small_example
 ```
 
-It uses three real course meetings and three real rooms at the same time slot, retaining the actual compatibility and discomfort edges from the Ariel graph. It prints and validates the Baseline, SNH-SB recommendations, and ILP assignments. The unit tests also cover empty inputs, zero feasible matches, zero budget, resource shortage, and SNH-SB guarantees on all two-agent/three-resource graphs.
+It uses three real course meetings and three real rooms at the same time slot, retaining the actual compatibility and discomfort edges from the Ariel graph. It prints and validates all three paper methods, the Baseline, and the ILP assignments.
 
 ## Ariel data and graph
 
@@ -51,10 +52,13 @@ There are 110 distinct course time slots, giving 9,020 room-time resources; the 
 ## Allocation methods
 
 * **Baseline:** maximum-cardinality matching on hard edges only.
-* **Algorithm 1 (SNH-SB):** the existing paper-adapted weighted matching/dummy-agent procedure selects relaxations; a maximum-cardinality matching then runs over hard edges and selected recommendations.
+* **SNH-SB:** weighted matching and dummy agents select relaxations that preserve both guarantees even under partial compliance.
+* **SNH-WB:** the paper's modified weights prevent baseline-guaranteed agents from being asked to relax; benefit to relaxers is guaranteed when all follow the recommendations.
+* **WNH-WB:** the weaker weights optimize allocation size while guaranteeing both properties only when all agents comply.
+  For each paper method, a maximum-cardinality matching then runs over hard edges and selected recommendations.
 * **ILP:** binary edge variables maximize matched agents, with at-most-one assignment per agent/resource and a relaxation budget. The ILP does not impose participation guarantees; it is an upper bound under the same budget.
 
-The pipeline validates edge eligibility, unique room assignments, budget compliance, and `Baseline <= Algorithm 1 <= ILP` for every data point. The current methods optimize matching size, not actual room preference satisfaction.
+The pipeline validates edge eligibility, unique room assignments, budget compliance, and `Baseline <= SNH-SB <= SNH-WB <= WNH-WB <= ILP` for every data point. The current methods optimize matching size, not actual room preference satisfaction.
 
 ## Run tests
 
@@ -76,7 +80,8 @@ The build checks the design report (maximum 3 pages), experiment analysis (maxim
 
 - [`src/models.py`](src/models.py) — allocation graph models.
 - [`src/algorithms/baseline.py`](src/algorithms/baseline.py) — `BaselineMatcher`.
-- [`src/algorithms/algorithm1.py`](src/algorithms/algorithm1.py) — project adapter for Algorithm 1 SNH-SB.
+- [`src/algorithms/algorithm1.py`](src/algorithms/algorithm1.py) — project adapter for SNH-SB.
+- [`src/algorithms/participation.py`](src/algorithms/participation.py) — paper adapters for SNH-WB and WNH-WB.
 - [`src/algorithms/ilp.py`](src/algorithms/ilp.py) — budgeted ILP maximum matching.
 - [`src/ariel_data.py`](src/ariel_data.py) — Ariel CSV graph builder and controlled demand generator.
 - [`src/pipeline.py`](src/pipeline.py) — experiments, CSV export, validation, and saved figures.
@@ -88,4 +93,4 @@ See [`DESIGN.md`](DESIGN.md) for the model, worked example, and paper adaptation
 
 ## Paper implementation
 
-The project implements the paper's SNH-SB weighted-matching and dummy-agent procedure in an Ariel-specific adapter. The authors' public source is cited in [`DESIGN.md`](DESIGN.md), but is not bundled because its experimental pipeline and data loaders do not directly support the Ariel CSV format.
+The project implements the paper's weighted-matching and dummy-agent procedures for all three one-to-one participation guarantees in Ariel-specific adapters. The authors' public source is cited in [`DESIGN.md`](DESIGN.md), but is not bundled because its experimental pipeline and data loaders do not directly support the Ariel CSV format.

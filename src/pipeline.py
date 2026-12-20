@@ -5,7 +5,12 @@ import logging
 from pathlib import Path
 from time import perf_counter
 
-from src.algorithms import Algorithm1Matcher, BaselineMatcher, ILPMatcher
+from src.algorithms import (
+    Algorithm1Matcher,
+    BaselineMatcher,
+    ILPMatcher,
+    ParticipationMatcher,
+)
 from src.ariel_data import ArielDataLoader, fill_missing_course_schedule
 from src.models import AllocationInstance
 from src.validator import MatchingValidator
@@ -30,6 +35,7 @@ def run_pipeline(
     validator = MatchingValidator()
     baseline_matcher = BaselineMatcher()
     algorithm1_matcher = Algorithm1Matcher()
+    participation_matcher = ParticipationMatcher()
     ilp_matcher = ILPMatcher()
 
     original = loader.load(courses_path, rooms_path)
@@ -59,23 +65,63 @@ def run_pipeline(
             budget,
         )
         started = perf_counter()
+        snh_wb_solution = participation_matcher.solve(
+            original, budget, guarantee="SNH-WB"
+        )
+        snh_wb_runtime = perf_counter() - started
+        validator.validate_participation_solution(
+            original,
+            snh_wb_solution.assignments,
+            snh_wb_solution.recommendations,
+            budget,
+            "size",
+            "SNH-WB",
+        )
+        started = perf_counter()
+        wnh_wb_solution = participation_matcher.solve(
+            original, budget, guarantee="WNH-WB"
+        )
+        wnh_wb_runtime = perf_counter() - started
+        validator.validate_participation_solution(
+            original,
+            wnh_wb_solution.assignments,
+            wnh_wb_solution.recommendations,
+            budget,
+            "size",
+            "WNH-WB",
+        )
+        started = perf_counter()
         ilp_matching = ilp_matcher.solve(original, budget)
         ilp_runtime = perf_counter() - started
         validator.validate_ilp(original, ilp_matching, budget)
         algorithm1_count = len(algorithm1_solution.assignments)
+        snh_wb_count = len(snh_wb_solution.assignments)
+        wnh_wb_count = len(wnh_wb_solution.assignments)
         ilp_count = len(ilp_matching)
-        _validate_ordering(baseline_count, algorithm1_count, ilp_count)
+        _validate_ordering(
+            baseline_count,
+            algorithm1_count,
+            snh_wb_count,
+            wnh_wb_count,
+            ilp_count,
+        )
         budget_rows.append(
             _result_row(
                 original,
                 baseline_count,
                 algorithm1_count,
+                snh_wb_count,
+                wnh_wb_count,
                 ilp_count,
                 budget,
                 algorithm1_relaxations=len(algorithm1_solution.recommendations),
+                snh_wb_relaxations=len(snh_wb_solution.recommendations),
+                wnh_wb_relaxations=len(wnh_wb_solution.recommendations),
                 experiment="budget",
                 baseline_runtime=baseline_runtime,
                 algorithm1_runtime=algorithm1_runtime,
+                snh_wb_runtime=snh_wb_runtime,
+                wnh_wb_runtime=wnh_wb_runtime,
                 ilp_runtime=ilp_runtime,
             )
         )
@@ -109,24 +155,64 @@ def run_pipeline(
             budget,
         )
         started = perf_counter()
+        snh_wb_solution = participation_matcher.solve(
+            instance, budget, guarantee="SNH-WB"
+        )
+        snh_wb_runtime = perf_counter() - started
+        validator.validate_participation_solution(
+            instance,
+            snh_wb_solution.assignments,
+            snh_wb_solution.recommendations,
+            budget,
+            "size",
+            "SNH-WB",
+        )
+        started = perf_counter()
+        wnh_wb_solution = participation_matcher.solve(
+            instance, budget, guarantee="WNH-WB"
+        )
+        wnh_wb_runtime = perf_counter() - started
+        validator.validate_participation_solution(
+            instance,
+            wnh_wb_solution.assignments,
+            wnh_wb_solution.recommendations,
+            budget,
+            "size",
+            "WNH-WB",
+        )
+        started = perf_counter()
         ilp_matching = ilp_matcher.solve(instance, budget)
         ilp_runtime = perf_counter() - started
         validator.validate_ilp(instance, ilp_matching, budget)
         algorithm1_count = len(algorithm1_solution.assignments)
+        snh_wb_count = len(snh_wb_solution.assignments)
+        wnh_wb_count = len(wnh_wb_solution.assignments)
         ilp_count = len(ilp_matching)
-        _validate_ordering(baseline_count, algorithm1_count, ilp_count)
+        _validate_ordering(
+            baseline_count,
+            algorithm1_count,
+            snh_wb_count,
+            wnh_wb_count,
+            ilp_count,
+        )
         demand_rows.append(
             _result_row(
                 instance,
                 baseline_count,
                 algorithm1_count,
+                snh_wb_count,
+                wnh_wb_count,
                 ilp_count,
                 budget,
                 algorithm1_relaxations=len(algorithm1_solution.recommendations),
+                snh_wb_relaxations=len(snh_wb_solution.recommendations),
+                wnh_wb_relaxations=len(wnh_wb_solution.recommendations),
                 experiment="demand",
                 demand_load=demand_load,
                 baseline_runtime=baseline_runtime,
                 algorithm1_runtime=algorithm1_runtime,
+                snh_wb_runtime=snh_wb_runtime,
+                wnh_wb_runtime=wnh_wb_runtime,
                 ilp_runtime=ilp_runtime,
             )
         )
@@ -153,11 +239,18 @@ def run_pipeline(
     return summary
 
 
-def _validate_ordering(baseline: int, algorithm1: int, ilp: int) -> None:
-    if not baseline <= algorithm1 <= ilp:
+def _validate_ordering(
+    baseline: int,
+    snh_sb: int,
+    snh_wb: int,
+    wnh_wb: int,
+    ilp: int,
+) -> None:
+    if not baseline <= snh_sb <= snh_wb <= wnh_wb <= ilp:
         raise ValueError(
-            "Allocation invariant failed: expected Baseline <= "
-            f"Algorithm 1 <= ILP, got {baseline}, {algorithm1}, {ilp}"
+            "Allocation invariant failed: expected Baseline <= SNH-SB <= "
+            f"SNH-WB <= WNH-WB <= ILP, got "
+            f"{baseline}, {snh_sb}, {snh_wb}, {wnh_wb}, {ilp}"
         )
 
 
@@ -165,13 +258,19 @@ def _result_row(
     instance: AllocationInstance,
     baseline: int,
     algorithm1: int,
+    snh_wb: int,
+    wnh_wb: int,
     ilp: int,
     budget: int,
     algorithm1_relaxations: int,
+    snh_wb_relaxations: int,
+    wnh_wb_relaxations: int,
     experiment: str,
     demand_load: float | None = None,
     baseline_runtime: float = 0.0,
     algorithm1_runtime: float = 0.0,
+    snh_wb_runtime: float = 0.0,
+    wnh_wb_runtime: float = 0.0,
     ilp_runtime: float = 0.0,
 ) -> dict[str, int | float | str]:
     agent_count = len(instance.agents)
@@ -188,13 +287,21 @@ def _result_row(
         "relaxable_edge_count": len(instance.relaxable_edges),
         "baseline_matches": baseline,
         "algorithm1_matches": algorithm1,
+        "snh_wb_matches": snh_wb,
+        "wnh_wb_matches": wnh_wb,
         "ilp_matches": ilp,
         "baseline_percent": _percentage(baseline, agent_count),
         "algorithm1_percent": _percentage(algorithm1, agent_count),
+        "snh_wb_percent": _percentage(snh_wb, agent_count),
+        "wnh_wb_percent": _percentage(wnh_wb, agent_count),
         "ilp_percent": _percentage(ilp, agent_count),
         "algorithm1_relaxations": algorithm1_relaxations,
+        "snh_wb_relaxations": snh_wb_relaxations,
+        "wnh_wb_relaxations": wnh_wb_relaxations,
         "baseline_runtime_seconds": baseline_runtime,
         "algorithm1_runtime_seconds": algorithm1_runtime,
+        "snh_wb_runtime_seconds": snh_wb_runtime,
+        "wnh_wb_runtime_seconds": wnh_wb_runtime,
         "ilp_runtime_seconds": ilp_runtime,
     }
     return row
@@ -217,7 +324,7 @@ def _save_figures(
     budget_rows: list[dict[str, int | float | str]],
     demand_rows: list[dict[str, int | float | str]],
     output_dir: Path,
-) -> tuple[Path, Path]:
+) -> tuple[Path, Path, Path, Path]:
     import matplotlib
 
     matplotlib.use("Agg")
@@ -225,42 +332,77 @@ def _save_figures(
 
     methods = (
         ("baseline_percent", "Baseline", "#526D82", "o", "--"),
-        ("algorithm1_percent", "Algorithm 1 (SNH-SB)", "#E07A5F", "s", "-"),
+        ("algorithm1_percent", "SNH-SB", "#E07A5F", "s", "-"),
+        ("snh_wb_percent", "SNH-WB", "#7B61A8", "D", ":"),
+        ("wnh_wb_percent", "WNH-WB", "#D99A2B", "v", "-."),
         ("ilp_percent", "ILP", "#2A9D8F", "^", "-."),
     )
-    budget_figure, budget_axis = plt.subplots(figsize=(8.0, 5.2))
-    for column, label, color, marker, linestyle in methods:
-        budget_axis.plot(
-            [row["budget_beta"] for row in budget_rows],
-            [row[column] for row in budget_rows],
-            marker=marker,
-            markersize=7,
-            markeredgecolor="white",
-            markeredgewidth=0.8,
-            color=color,
-            linestyle=linestyle,
-            linewidth=2.4,
-            label=label,
-            zorder=3,
-        )
-    budget_axis.set(
-        xlabel="Relaxation budget, β",
-        ylabel="Matched courses (%)",
-        ylim=(0, 100),
-        title="Course allocation by relaxation budget",
-    )
-    _style_plot_axis(budget_axis)
-    budget_axis.legend(frameon=False, loc="lower left", fontsize=10)
-    budget_figure.tight_layout()
     budget_path = output_dir / "figure1.png"
-    budget_figure.savefig(budget_path, dpi=300, bbox_inches="tight")
-    plt.close(budget_figure)
+    _plot_comparison_figure(
+        plt,
+        budget_rows,
+        "budget_beta",
+        "Relaxation budget, β",
+        "Course allocation by relaxation budget",
+        methods,
+        budget_path,
+        "Each line represents one method and shows the share of courses assigned "
+        "as the relaxation budget grows. Higher values mean more courses are assigned.",
+    )
+    demand_path = output_dir / "figure2.png"
+    _plot_comparison_figure(
+        plt,
+        demand_rows,
+        "demand_load",
+        "System demand load (courses / room-time slots)",
+        "Course allocation by system demand load",
+        methods,
+        demand_path,
+        "Each line represents one method and shows the share of courses assigned "
+        "as demand increases. Higher values mean more courses are assigned.",
+    )
+    budget_difference_path = output_dir / "figure3.png"
+    _plot_method_differences(
+        plt,
+        budget_rows,
+        "budget_beta",
+        "Relaxation budget, β",
+        "Method differences by relaxation budget",
+        budget_difference_path,
+        "Each line shows additional courses assigned compared with SNH-SB. "
+        "Zero means the methods tie; higher values mean more courses than SNH-SB.",
+    )
+    demand_difference_path = output_dir / "figure4.png"
+    _plot_method_differences(
+        plt,
+        demand_rows,
+        "demand_load",
+        "System demand load (courses / room-time slots)",
+        "Method differences by demand",
+        demand_difference_path,
+        "Each line shows additional courses assigned compared with SNH-SB. "
+        "Zero means the methods tie; higher values mean more courses than SNH-SB.",
+    )
+    return budget_path, demand_path, budget_difference_path, demand_difference_path
 
-    demand_figure, demand_axis = plt.subplots(figsize=(8.0, 5.2))
+
+def _plot_comparison_figure(
+    pyplot,
+    rows: list[dict[str, int | float | str]],
+    x_column: str,
+    x_label: str,
+    title: str,
+    methods: tuple[tuple[str, str, str, str, str], ...],
+    path: Path,
+    caption: str,
+) -> None:
+    figure, axis = pyplot.subplots(figsize=(8.0, 5.2))
+    x_values = [row[x_column] for row in rows]
+
     for column, label, color, marker, linestyle in methods:
-        demand_axis.plot(
-            [row["demand_load"] for row in demand_rows],
-            [row[column] for row in demand_rows],
+        axis.plot(
+            x_values,
+            [row[column] for row in rows],
             marker=marker,
             markersize=7,
             markeredgecolor="white",
@@ -271,24 +413,96 @@ def _save_figures(
             label=label,
             zorder=3,
         )
-    demand_axis.set(
-        xlabel="System demand load (courses / room-time slots)",
+    axis.set(
+        xlabel=x_label,
         ylabel="Matched courses (%)",
         ylim=(0, 100),
-        title="Course allocation by system demand load",
+        title=title,
     )
-    _style_plot_axis(demand_axis)
-    demand_axis.legend(frameon=False, loc="lower left", fontsize=10)
-    demand_figure.tight_layout()
-    demand_path = output_dir / "figure2.png"
-    demand_figure.savefig(demand_path, dpi=300, bbox_inches="tight")
-    plt.close(demand_figure)
-    return budget_path, demand_path
+    _style_plot_axis(axis)
+    axis.legend(frameon=False, loc="lower left", fontsize=9)
+    figure.tight_layout(rect=(0, 0.13, 1, 1))
+    figure.text(
+        0.5,
+        0.035,
+        caption,
+        ha="center",
+        va="bottom",
+        wrap=True,
+        fontsize=9,
+        color="#475569",
+    )
+    figure.savefig(path, dpi=300, bbox_inches="tight")
+    pyplot.close(figure)
+
+
+def _plot_method_differences(
+    pyplot,
+    rows: list[dict[str, int | float | str]],
+    x_column: str,
+    x_label: str,
+    title: str,
+    path: Path,
+    caption: str,
+) -> None:
+    from matplotlib.ticker import MaxNLocator
+
+    methods = (
+        ("snh_wb_matches", "SNH-WB − SNH-SB", "#7B61A8", "D", ":"),
+        ("wnh_wb_matches", "WNH-WB − SNH-SB", "#D99A2B", "v", "-."),
+        ("ilp_matches", "ILP − SNH-SB", "#2A9D8F", "^", "-."),
+    )
+    figure, axis = pyplot.subplots(figsize=(8.0, 5.2))
+    x_values = [row[x_column] for row in rows]
+    differences = []
+    for column, label, color, marker, linestyle in methods:
+        values = [
+            int(row[column]) - int(row["algorithm1_matches"])
+            for row in rows
+        ]
+        differences.extend(values)
+        axis.plot(
+            x_values,
+            values,
+            marker=marker,
+            markersize=6,
+            markeredgecolor="white",
+            markeredgewidth=0.8,
+            color=color,
+            linestyle=linestyle,
+            linewidth=2.0,
+            label=label,
+        )
+
+    max_difference = max(differences, default=0)
+    axis.axhline(0, color="#94A3B8", linewidth=0.9, zorder=0)
+    axis.set(
+        xlabel=x_label,
+        ylabel="Additional matches vs SNH-SB\n(courses)",
+        title=title,
+        ylim=(-0.5, max(1, max_difference) + 0.5),
+    )
+    axis.yaxis.set_major_locator(MaxNLocator(integer=True))
+    axis.legend(frameon=False, loc="upper left", fontsize=8)
+    _style_plot_axis(axis)
+    figure.tight_layout(rect=(0, 0.13, 1, 1))
+    figure.text(
+        0.5,
+        0.035,
+        caption,
+        ha="center",
+        va="bottom",
+        wrap=True,
+        fontsize=9,
+        color="#475569",
+    )
+    figure.savefig(path, dpi=300, bbox_inches="tight")
+    pyplot.close(figure)
 
 
 def _style_plot_axis(axis) -> None:
     axis.set_axisbelow(True)
-    axis.grid(axis="y", color="#E5E7EB", linewidth=0.9)
+    axis.grid(axis="y", color="#E5E7EB", linewidth=0.8)
     axis.spines["top"].set_visible(False)
     axis.spines["right"].set_visible(False)
     for spine in ("left", "bottom"):

@@ -22,6 +22,8 @@ class SmallExampleTests(unittest.TestCase):
             [("7023121-03", "53.3.52")],
         )
         self.assertEqual(len(result["algorithm1_assignments"]), 3)
+        self.assertEqual(len(result["snh_wb_assignments"]), 3)
+        self.assertEqual(len(result["wnh_wb_assignments"]), 3)
         self.assertEqual(len(result["ilp_assignments"]), 3)
         self.assertEqual(result["validation"], "passed")
 

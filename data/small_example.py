@@ -3,7 +3,12 @@
 import json
 from pathlib import Path
 
-from src.algorithms import Algorithm1Matcher, BaselineMatcher, ILPMatcher
+from src.algorithms import (
+    Algorithm1Matcher,
+    BaselineMatcher,
+    ILPMatcher,
+    ParticipationMatcher,
+)
 from src.ariel_data import ArielDataLoader
 from src.models import AllocationInstance
 from src.validator import MatchingValidator
@@ -69,6 +74,13 @@ def run_example() -> dict[str, object]:
     validator = MatchingValidator()
     baseline = BaselineMatcher().solve(instance)
     algorithm1 = Algorithm1Matcher().solve(instance, budget=budget)
+    participation_matcher = ParticipationMatcher()
+    snh_wb = participation_matcher.solve(
+        instance, budget=budget, guarantee="SNH-WB"
+    )
+    wnh_wb = participation_matcher.solve(
+        instance, budget=budget, guarantee="WNH-WB"
+    )
     ilp = ILPMatcher().solve(instance, budget=budget)
 
     validator.validate_baseline(instance, baseline)
@@ -78,11 +90,33 @@ def run_example() -> dict[str, object]:
         algorithm1.recommendations,
         budget=budget,
     )
+    validator.validate_participation_solution(
+        instance,
+        snh_wb.assignments,
+        snh_wb.recommendations,
+        budget=budget,
+        budget_mode="size",
+        guarantee="SNH-WB",
+    )
+    validator.validate_participation_solution(
+        instance,
+        wnh_wb.assignments,
+        wnh_wb.recommendations,
+        budget=budget,
+        budget_mode="size",
+        guarantee="WNH-WB",
+    )
     validator.validate_ilp(instance, ilp, budget=budget)
 
     if len(instance.agents) != 3 or len(instance.resources) != 3:
         raise AssertionError("The Ariel sample must contain three courses and rooms")
-    if len(baseline) != 2 or len(algorithm1.assignments) != 3 or len(ilp) != 3:
+    if (
+        len(baseline) != 2
+        or len(algorithm1.assignments) != 3
+        or len(snh_wb.assignments) != 3
+        or len(wnh_wb.assignments) != 3
+        or len(ilp) != 3
+    ):
         raise AssertionError("Unexpected matching sizes in the Ariel sample")
 
     return {
@@ -97,6 +131,16 @@ def run_example() -> dict[str, object]:
             for agent, resource in algorithm1.recommendations
         ],
         "algorithm1_assignments": _compact_assignments(algorithm1.assignments),
+        "snh_wb_recommendations": [
+            (agent.split("@", 1)[0], resource.split("@", 1)[0])
+            for agent, resource in snh_wb.recommendations
+        ],
+        "snh_wb_assignments": _compact_assignments(snh_wb.assignments),
+        "wnh_wb_recommendations": [
+            (agent.split("@", 1)[0], resource.split("@", 1)[0])
+            for agent, resource in wnh_wb.recommendations
+        ],
+        "wnh_wb_assignments": _compact_assignments(wnh_wb.assignments),
         "ilp_assignments": _compact_assignments(ilp),
         "validation": "passed",
     }

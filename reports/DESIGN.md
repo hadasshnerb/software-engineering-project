@@ -55,13 +55,14 @@ flowchart LR
 | `ParticipationMatcher` | Select recommendations under the paper's SNH-WB or WNH-WB weights and dummy-agent procedure, then compute a maximum-cardinality allocation. |
 | `ILPMatcher` | Maximize matched agents subject to one-to-one assignment and a size/discomfort budget. It intentionally imposes no participation guarantees and serves as an upper bound. |
 | `MatchingValidator` | Check matching feasibility and edge eligibility without trusting the solver's reported status. |
-| `run_pipeline` | Run the budget and demand-load sweeps, validate results, and export CSV summaries and non-interactive figures. |
+| `compliance` | Draw which asked agents agree to relax, recompute the matching, and count broken guarantees. |
+| `run_pipeline` | Run the budget, demand-load, and partial-compliance sweeps, validate results, and export CSV summaries and non-interactive figures. |
 
 ### Comparison-method specifications
 
 The **baseline** is an unweighted maximum-cardinality bipartite matching on \(E\). It provides the reference assignment count and neither reads nor optimizes relaxation costs; those costs are used by the facilitator methods and the ILP.
 
-The implemented **Algorithm 1** selects a recommendation set from relaxable edges with an SNH-SB weighted matching and dummy agents, then runs an ordinary maximum-cardinality matching on the original edges plus the recommendations. The adapter omits isolated resources while selecting recommendations: they can absorb dummy agents without affecting any real assignment, avoiding dense dummy-to-resource edges. It accepts a size budget (number of recommendations) or a total-discomfort budget. Size is the default; total discomfort uses the current project-specific cost values, which are provisional until an institutional penalty scale is available.
+The implemented **Algorithm 1** selects a recommendation set from relaxable edges with an SNH-SB weighted matching and dummy agents, then runs an ordinary maximum-cardinality matching on the original edges plus the recommendations. The adapter replaces explicit dummy agents with an equivalent limit on the matching size (see Section 5). It accepts a size budget (number of recommendations) or a total-discomfort budget. Size is the default; total discomfort uses the current project-specific cost values, which are provisional until an institutional penalty scale is available.
 
 The **SNH-WB** method prevents baseline-guaranteed agents from being asked to relax, preserving strong no-harm; relaxers are guaranteed an assignment only when all recommendations are followed. **WNH-WB** uses the weaker weights without excluding baseline-guaranteed agents, so both no-harm and benefit are guaranteed only under full compliance. Both methods accept size and total-discomfort budgets.
 
@@ -69,26 +70,15 @@ The **ILP** uses a binary variable per edge, enforces at-most-one assignment per
 
 ## 3. Small Ariel-Data Example
 
-The runnable example loads the processed Ariel CSVs and takes the induced subgraph for three real meetings and three real rooms at `Sem_B`, Tuesday, 12:00. It does not define synthetic edges.
+The runnable illustration selects five real courses and five rooms from `data/processed/courses.csv` and `data/processed/rooms.csv`, all at `Sem_B, Tuesday, 12:00`. Course codes identify the source records, while the example uses the display labels `databases`, `software engineer`, `data structures`, `ml and dl`, and `networks`. It reads each course's planned enrollment and each room's actual seat capacity; nodes in the generated graph display those values. To keep the example simple, every relaxable edge costs 1. With a budget \(\beta=3\), Baseline assigns three courses using only hard edges. SNH-SB recommends one relaxable edge and assigns four courses. The ILP uses three relaxations and assigns all five. SNH-SB cannot do this because some of those relaxations help only if other courses also agree. Each eligible course-room edge is derived from the Ariel loader, and the example validates all three solutions before saving the graph to `outputs/experiments/small_example_graph.png`.
 
-| Course code | Enrollment | Room | Capacity | Edge |
-|---|---:|---|---:|---|
-| 7015721-05 | 32 | 51.4.55 | 35 | Hard |
-| 7015721-05 | 32 | 53.3.52 | 46 | Relaxable, \(\rho=1\) |
-| 7020211-01 | 56 | 53.3.52 | 46 | Relaxable, \(\rho=2\) |
-| 7020211-01 | 56 | 58.2.12 | 68 | Hard |
-| 7023121-03 | 23 | 51.4.55 | 35 | Relaxable, \(\rho=2\) |
-| 7023121-03 | 23 | 53.3.52 | 46 | Relaxable, \(\rho=7\) |
-
-At size budget \(\beta=1\), Baseline assigns the first course to room 51.4.55 and the second to room 58.2.12, for two matches. SNH-SB recommends assigning course 7023121-03 to room 53.3.52 and reaches three matches; the ILP also reaches three. The example runs all five methods and checks edge eligibility, unique room use, budget compliance, and the weaker methods' participation guarantees.
-
-Run it with `python3 -m data.small_example`. The automated test suite separately checks SNH-SB on all two-agent/three-resource graphs and validates SNH-WB and WNH-WB guarantees on focused and exhaustive small instances.
+Run it with `python3 -m data.small_example`. The separate test suite checks the paper algorithms and their participation guarantees on focused and exhaustive small instances.
 
 ## 4. Correctness Checks and Experiments
 
 Tests cover Baseline maximum-cardinality behavior, Ariel CSV loading and demand generation, the three paper algorithms and their participation guarantees, the ILP, empty inputs, zero budgets, zero feasible matches, and resource shortage. Each experiment validates one-to-one resource use, graph membership, budget compliance, and the result ordering Baseline \(\leq\) SNH-SB \(\leq\) SNH-WB \(\leq\) WNH-WB \(\leq\) ILP.
 
-The pipeline compares results over relaxation budgets and course/resource demand loads. It saves CSV tables and four figures to `outputs/experiments/`. The first two figures compare allocation rates for all five methods over budget and demand. The third and fourth figures separately show additional matches from SNH-WB, WNH-WB, and ILP relative to SNH-SB, over budget and demand respectively. Each figure includes a short explanatory caption below the chart; figures are written without opening an interactive display.
+The pipeline compares results over relaxation budgets and course/resource demand loads. It also measures what happens when only part of the asked agents agree to relax. It saves CSV tables and four figures to `outputs/experiments/`. The first two compare Baseline, Algorithm 1 (SNH-SB), and ILP allocation rates over budget and demand; SNH-WB and WNH-WB are left out there because their lines nearly coincide with SNH-SB. The third shows the additional matches from SNH-WB, WNH-WB, and ILP relative to SNH-SB over demand. The fourth shows relaxers without a guaranteed room by compliance rate. Each figure includes a short explanatory caption below the chart; figures are written without opening an interactive display.
 
 ## 5. Findings from the Authors' Code Repository
 
@@ -117,7 +107,7 @@ The input model already contains compatible edges \(E\) and relaxable pairs \(E_
 
 1. Sets \(u(e)=1\) in size mode or \(u(e)=\rho(e)\) in discomfort mode.
 2. Gives original edges weight \((|X|+1)^2\) and relaxable edges weight \(|X|+1-u(e)/\max_{e'\in E_R}u(e')\), with explicit handling for an empty/zero-cost candidate set.
-3. Iteratively adds dummy agents connected to every resource, as in the repository's bounded-relaxation routine, until the advice extracted from a maximum-weight matching satisfies the selected budget.
+3. Binary-searches the smallest number k of dummy agents whose advice satisfies the budget, with k up to \(|Y|\) as in the paper. Since every dummy occupies one arbitrary resource, k dummies are equivalent to limiting the real matching to \(|Y|-k\) edges; `select_recommendations` solves that equivalent problem with SciPy's HiGHS solver.
 4. Computes the final allocation using ordinary maximum-cardinality bipartite matching over \(E\cup\hat E\).
 
 The matching weights select advice; they are not utility values for the final room assignment. The upstream `relax_all` and `relax_with_bound` helpers operate on its own multidimensional preference dictionaries and cannot consume our per-pair edge costs directly, so this is a project-specific adapter of their SNH-SB weighted-matching/dummy-agent procedure, using the repository's NetworkX dependency rather than importing those helpers. Its guarantee is checked exhaustively for every two-agent/three-resource graph and all recommendation subsets. The 10-seat capacity costs remain provisional; the default budget is by recommendation count and does not rely on that uncalibrated scoring scale.

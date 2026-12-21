@@ -42,6 +42,6 @@ class PipelineFigureTests(unittest.TestCase):
 
             self.assertEqual(
                 [path.name for path in paths],
-                ["figure1.png", "figure2.png", "figure3.png", "figure4.png"],
+                ["figure1.png", "figure2.png", "figure3.png"],
             )
             self.assertTrue(all(path.is_file() and path.stat().st_size for path in paths))

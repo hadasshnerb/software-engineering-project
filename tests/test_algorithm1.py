@@ -3,7 +3,7 @@ import unittest
 
 import networkx as nx
 
-from src.algorithms import Algorithm1Matcher, ILPMatcher
+from src.algorithms import Algorithm1Matcher, ILPMatcher, ParticipationMatcher
 from src.models import AllocationEdge, AllocationInstance
 from src.validator import MatchingValidator
 
@@ -120,6 +120,30 @@ class Algorithm1MatcherTests(unittest.TestCase):
                             relaxers = {agent for agent, _ in subset}
                             self.assertTrue(base_guaranteed <= guaranteed)
                             self.assertTrue(relaxers <= guaranteed)
+
+    def test_uses_partial_budget_when_many_resources_are_isolated(self):
+        """Regression: unused rooms must not disable the dummy-agent search."""
+        agents = tuple(f"c{index}" for index in range(4))
+        resources = tuple(f"r{index}" for index in range(20))
+        instance = AllocationInstance(
+            agents,
+            resources,
+            tuple(
+                AllocationEdge(agent, resource, "relaxable", 1.0)
+                for agent, resource in zip(agents, resources)
+            ),
+        )
+
+        for budget in range(5):
+            solutions = [self.matcher.solve(instance, budget)] + [
+                ParticipationMatcher().solve(instance, budget, guarantee=guarantee)
+                for guarantee in ("SNH-WB", "WNH-WB")
+            ]
+            for solution in solutions:
+                with self.subTest(budget=budget, solution=type(solution).__name__):
+                    self.assertEqual(len(solution.recommendations), budget)
+                    self.assertEqual(len(solution.assignments), budget)
+
 
 def _guaranteed_agents(agents, resources, edges):
     graph = nx.Graph()

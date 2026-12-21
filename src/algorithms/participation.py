@@ -6,6 +6,7 @@ from typing import Literal
 
 import networkx as nx
 
+from src.algorithms.algorithm1 import select_recommendations
 from src.models import AllocationInstance
 
 
@@ -38,17 +39,7 @@ class ParticipationMatcher:
             raise ValueError(f"Unsupported participation guarantee: {guarantee!r}")
 
         agents = set(instance.agents)
-        resources = set(instance.resources)
         compatible = set(instance.compatible_edges)
-        relaxable = {
-            (edge.agent_id, edge.resource_id): float(edge.relaxation_cost)
-            for edge in instance.relaxable_edges
-        }
-        active_resources = {
-            resource for _, resource in compatible
-        } | {
-            resource for _, resource in relaxable
-        }
         baseline_guaranteed = (
             guaranteed_agents(
                 instance.agents, instance.resources, compatible
@@ -56,70 +47,27 @@ class ParticipationMatcher:
             if guarantee == "SNH-WB"
             else set()
         )
-        agent_weight = len(instance.agents) + 1
         penalties = {
-            pair: 1.0 if budget_mode == "size" else cost
-            for pair, cost in relaxable.items()
+            (edge.agent_id, edge.resource_id): (
+                1.0 if budget_mode == "size" else float(edge.relaxation_cost)
+            )
+            for edge in instance.relaxable_edges
         }
         max_penalty = max(penalties.values(), default=0.0)
 
-        graph = nx.Graph()
-        graph.add_nodes_from(instance.agents, bipartite=0)
-        graph.add_nodes_from(active_resources, bipartite=1)
-        for agent, resource in compatible:
-            graph.add_edge(agent, resource, weight=agent_weight)
-        for (agent, resource), penalty in penalties.items():
-            if agent in baseline_guaranteed:
+        agent_weight = len(instance.agents) + 1
+        edge_weights = {
+            pair: float(agent_weight) for pair in instance.compatible_edges
+        }
+        for pair, penalty in penalties.items():
+            if pair[0] in baseline_guaranteed:
                 continue
             normalized_penalty = penalty / max_penalty if max_penalty else 0.0
-            graph.add_edge(
-                agent,
-                resource,
-                weight=agent_weight - normalized_penalty,
-            )
+            edge_weights[pair] = agent_weight - normalized_penalty
 
-        best_recommendations: tuple[tuple[str, str], ...] = ()
-        lower_bound = 0
-        isolated_resources = len(resources - active_resources)
-        upper_bound = max(
-            0,
-            min(len(instance.agents), len(resources)) - isolated_resources,
+        best_recommendations = select_recommendations(
+            instance.agents, instance.resources, edge_weights, penalties, budget
         )
-        while lower_bound <= upper_bound:
-            dummy_count = (lower_bound + upper_bound) // 2
-            weighted_graph = graph.copy()
-            for index in range(dummy_count):
-                dummy = ("participation-algorithm-dummy", index)
-                weighted_graph.add_node(dummy, bipartite=0)
-                for resource in active_resources:
-                    weighted_graph.add_edge(
-                        dummy, resource, weight=agent_weight
-                    )
-
-            selected_matching = nx.max_weight_matching(
-                weighted_graph, maxcardinality=False, weight="weight"
-            )
-            chosen = []
-            for first, second in selected_matching:
-                if first in agents and second in resources:
-                    pair = (first, second)
-                elif second in agents and first in resources:
-                    pair = (second, first)
-                else:
-                    continue
-                if pair in relaxable:
-                    chosen.append(pair)
-
-            budget_used = (
-                float(len(chosen))
-                if budget_mode == "size"
-                else sum(relaxable[pair] for pair in chosen)
-            )
-            if budget_used <= budget:
-                best_recommendations = tuple(sorted(chosen))
-                upper_bound = dummy_count - 1
-            else:
-                lower_bound = dummy_count + 1
 
         allocation_graph = nx.Graph()
         allocation_graph.add_nodes_from(instance.agents, bipartite=0)

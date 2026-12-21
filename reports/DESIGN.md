@@ -1,6 +1,6 @@
 # Design and Initial Version
 
-This document covers the design and implementation of **Facilitating Matches on Allocation Platforms**. It is separate from the topic proposal in `PROPOSAL.md`. The project includes Baseline, all three one-to-one participation guarantees from the paper, and a budgeted ILP upper bound.
+This document covers the design and implementation of **Facilitating Matches on Allocation Platforms**. It is separate from the topic proposal in `Proposal.pdf`. The project includes Baseline, all three one-to-one participation guarantees from the paper, and a budgeted ILP upper bound.
 
 ## 1. Model
 

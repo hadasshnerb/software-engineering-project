@@ -18,7 +18,7 @@ python -m pip install -r requirements.txt
 
 ## Run the small example
 
-Five courses, five rooms, and up to three compromises (each costs 1). Takes a few seconds.
+Five courses, five rooms, and a compromise budget of 50 (see the costs below). Takes a few seconds.
 
 ```bash
 python -m data.small_example
@@ -36,7 +36,7 @@ Takes about two minutes. Tables (CSV) and figures (PNG) are saved to `outputs/ex
 
 | Experiment | What changes | Files |
 |---|---|---|
-| Budget | How many compromises are allowed | `budget_experiment.csv`, `figure1.png` |
+| Budget | The total cost of compromises allowed | `budget_experiment.csv`, `figure1.png` |
 | Demand | How many courses compete for rooms | `demand_experiment.csv`, `demand_summary.csv`, `figure2.png`, `figure3.png` |
 | Compliance | How many of the asked courses agree | `compliance_experiment.csv`, `compliance_summary.csv`, `figure4.png` |
 
@@ -47,6 +47,20 @@ Random runs use seeds 42–51, so the allocation results are reproducible (runti
 ```bash
 python -m unittest discover -s tests
 ```
+
+## What a compromise costs
+
+For a course with n students in a room with c seats:
+
+| Room | Cost |
+|---|---|
+| n ≤ c ≤ 1.35n | 0, fits with no compromise |
+| Too small (c < n) | The percent of students without a seat, rounded up (32 students, 30 seats: 7) |
+| Too big (1.35n < c ≤ 2n) | One per seat beyond 1.35n, rounded up (30 students, 50 seats: 10) |
+| More than 2n seats | Not allowed |
+| Not a building the lecturer asked for | +1 |
+
+The budget β is the total cost of the compromises the facilitator suggests.
 
 ## The methods
 

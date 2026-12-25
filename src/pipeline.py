@@ -20,7 +20,9 @@ from src.models import AllocationEdge, AllocationInstance
 from src.validator import MatchingValidator
 
 
-DEFAULT_BUDGETS = (0, 5, 10, 15, 20, 25, 30, 35)
+# The budget beta is the total relaxation cost (see ArielDataLoader._discomfort_cost).
+BUDGET_MODE = "discomfort"
+DEFAULT_BUDGETS = (0, 10, 25, 50, 100, 150, 200, 300)
 DEFAULT_DEMAND_LOADS = (0.01, 0.02, 0.03, 0.05, 0.08, 0.1)
 DEFAULT_COMPLIANCE_RATES = (0.0, 0.25, 0.5, 0.75, 1.0)
 # These demand loads also run the partial-compliance experiment.
@@ -73,20 +75,21 @@ def run_pipeline(
     for index, budget in enumerate(budgets, start=1):
         LOGGER.info("Budget experiment %d/%d: beta=%d", index, len(budgets), budget)
         started = perf_counter()
-        algorithm1_solution = algorithm1_matcher.solve(original, budget)
+        algorithm1_solution = algorithm1_matcher.solve(original, budget, BUDGET_MODE)
         algorithm1_runtime = perf_counter() - started
         validator.validate_algorithm1(
             original,
             algorithm1_solution.assignments,
             algorithm1_solution.recommendations,
             budget,
+            BUDGET_MODE,
         )
         _validate_strong_guarantee(
             baseline_count, algorithm1_solution, baseline_matcher, original
         )
         started = perf_counter()
         snh_wb_solution = participation_matcher.solve(
-            original, budget, guarantee="SNH-WB"
+            original, budget, BUDGET_MODE, guarantee="SNH-WB"
         )
         snh_wb_runtime = perf_counter() - started
         validator.validate_participation_solution(
@@ -94,12 +97,12 @@ def run_pipeline(
             snh_wb_solution.assignments,
             snh_wb_solution.recommendations,
             budget,
-            "size",
+            BUDGET_MODE,
             "SNH-WB",
         )
         started = perf_counter()
         wnh_wb_solution = participation_matcher.solve(
-            original, budget, guarantee="WNH-WB"
+            original, budget, BUDGET_MODE, guarantee="WNH-WB"
         )
         wnh_wb_runtime = perf_counter() - started
         validator.validate_participation_solution(
@@ -107,13 +110,13 @@ def run_pipeline(
             wnh_wb_solution.assignments,
             wnh_wb_solution.recommendations,
             budget,
-            "size",
+            BUDGET_MODE,
             "WNH-WB",
         )
         started = perf_counter()
-        ilp_matching = ilp_matcher.solve(original, budget)
+        ilp_matching = ilp_matcher.solve(original, budget, BUDGET_MODE)
         ilp_runtime = perf_counter() - started
-        validator.validate_ilp(original, ilp_matching, budget)
+        validator.validate_ilp(original, ilp_matching, budget, BUDGET_MODE)
         algorithm1_count = len(algorithm1_solution.assignments)
         snh_wb_count = len(snh_wb_solution.assignments)
         wnh_wb_count = len(wnh_wb_solution.assignments)
@@ -147,16 +150,20 @@ def run_pipeline(
         )
 
     compliance_rows = []
-    unlimited = len(original.agents)
+    unlimited = _unlimited_budget(original)
     original_solutions = {
-        "SNH-SB": algorithm1_matcher.solve(original, unlimited).recommendations,
+        "SNH-SB": algorithm1_matcher.solve(
+            original, unlimited, BUDGET_MODE
+        ).recommendations,
         "SNH-WB": participation_matcher.solve(
-            original, unlimited, guarantee="SNH-WB"
+            original, unlimited, BUDGET_MODE, guarantee="SNH-WB"
         ).recommendations,
         "WNH-WB": participation_matcher.solve(
-            original, unlimited, guarantee="WNH-WB"
+            original, unlimited, BUDGET_MODE, guarantee="WNH-WB"
         ).recommendations,
-        "ILP": _relaxed_pairs(original, ilp_matcher.solve(original, unlimited)),
+        "ILP": _relaxed_pairs(
+            original, ilp_matcher.solve(original, unlimited, BUDGET_MODE)
+        ),
     }
     for run_seed in range(seed, seed + repetitions):
         compliance_rows += _compliance_rows(
@@ -184,25 +191,26 @@ def run_pipeline(
             run_seed,
             len(instance.agents),
         )
-        budget = min(len(instance.agents), len(instance.resources))
+        budget = _unlimited_budget(instance)
         started = perf_counter()
         baseline_count = len(baseline_matcher.solve(instance))
         baseline_runtime = perf_counter() - started
         started = perf_counter()
-        algorithm1_solution = algorithm1_matcher.solve(instance, budget)
+        algorithm1_solution = algorithm1_matcher.solve(instance, budget, BUDGET_MODE)
         algorithm1_runtime = perf_counter() - started
         validator.validate_algorithm1(
             instance,
             algorithm1_solution.assignments,
             algorithm1_solution.recommendations,
             budget,
+            BUDGET_MODE,
         )
         _validate_strong_guarantee(
             baseline_count, algorithm1_solution, baseline_matcher, instance
         )
         started = perf_counter()
         snh_wb_solution = participation_matcher.solve(
-            instance, budget, guarantee="SNH-WB"
+            instance, budget, BUDGET_MODE, guarantee="SNH-WB"
         )
         snh_wb_runtime = perf_counter() - started
         validator.validate_participation_solution(
@@ -210,12 +218,12 @@ def run_pipeline(
             snh_wb_solution.assignments,
             snh_wb_solution.recommendations,
             budget,
-            "size",
+            BUDGET_MODE,
             "SNH-WB",
         )
         started = perf_counter()
         wnh_wb_solution = participation_matcher.solve(
-            instance, budget, guarantee="WNH-WB"
+            instance, budget, BUDGET_MODE, guarantee="WNH-WB"
         )
         wnh_wb_runtime = perf_counter() - started
         validator.validate_participation_solution(
@@ -223,13 +231,13 @@ def run_pipeline(
             wnh_wb_solution.assignments,
             wnh_wb_solution.recommendations,
             budget,
-            "size",
+            BUDGET_MODE,
             "WNH-WB",
         )
         started = perf_counter()
-        ilp_matching = ilp_matcher.solve(instance, budget)
+        ilp_matching = ilp_matcher.solve(instance, budget, BUDGET_MODE)
         ilp_runtime = perf_counter() - started
-        validator.validate_ilp(instance, ilp_matching, budget)
+        validator.validate_ilp(instance, ilp_matching, budget, BUDGET_MODE)
         algorithm1_count = len(algorithm1_solution.assignments)
         snh_wb_count = len(snh_wb_solution.assignments)
         wnh_wb_count = len(wnh_wb_solution.assignments)
@@ -312,6 +320,11 @@ def run_pipeline(
         "figures": [str(path.resolve()) for path in figure_paths],
     }
     return summary
+
+
+def _unlimited_budget(instance: AllocationInstance) -> float:
+    """A budget large enough to allow every relaxation at once."""
+    return sum(edge.relaxation_cost for edge in instance.relaxable_edges)
 
 
 def _relaxed_pairs(
@@ -558,13 +571,13 @@ def _save_figures(
         plt,
         budget_rows,
         "budget_beta",
-        "Relaxation budget, β",
+        "Relaxation budget β (total cost)",
         "Course allocation by relaxation budget",
         methods,
         budget_path,
         "Each line represents one method and shows the share of courses assigned "
-        "as the relaxation budget grows. Algorithm 1 and the ILP give the same result, "
-        "so their lines overlap.",
+        "as the relaxation budget grows. The budget is the total cost of the "
+        "relaxations.",
     )
     demand_path = output_dir / "figure2.png"
     _plot_comparison_figure(
@@ -605,8 +618,8 @@ def _save_compliance_figure(
     # Label position: horizontal centre, vertical offset from the line in points.
     methods = (
         ("ILP", "#2A9D8F", 2.0, 8),
-        ("SNH-WB", "#7B61A8", 2.0, 8),
-        ("WNH-WB", "#D99A2B", 2.0, -26),
+        ("SNH-WB", "#7B61A8", 2.0, -26),
+        ("WNH-WB", "#D99A2B", 2.0, 8),
         ("SNH-SB", "#E07A5F", 3.4, 8),
     )
     figure, axis = plt.subplots(figsize=(8.0, 5.2))

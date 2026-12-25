@@ -407,22 +407,24 @@ class ArielDataLoader:
 
     @staticmethod
     def _discomfort_cost(students: int, room: _Room) -> int | None:
+        """Cost of seating a meeting in a room, or None if the room is not allowed.
+
+        A room for n students fits with no cost when n <= capacity <= 1.35n.
+        A smaller room costs the share of students without a seat, in percent.
+        A larger room costs one unit per seat beyond 1.35n, up to 2n seats.
+        Both costs are rounded up to whole units.
+        """
         capacity = room.capacity
         if students == 0:
             return 0
-        if capacity < 0.75 * students or capacity > 2 * students:
+        if capacity > 2 * students:
             return None
-
-        if students <= capacity <= 1.35 * students:
-            capacity_cost = 0
-        elif capacity < students:
-            capacity_cost = max(1, math.ceil((students - capacity) / students * 10))
-        else:
-            capacity_cost = max(
-                1, math.ceil((capacity - 1.35 * students) / students * 10)
-            )
-
-        return capacity_cost
+        # Integer arithmetic keeps the rounding exact (1.35n is 135n / 100).
+        if capacity < students:
+            return -(-100 * (students - capacity) // students)
+        if 100 * capacity <= 135 * students:
+            return 0
+        return -(-(100 * capacity - 135 * students) // 100)
 
     @staticmethod
     def _scale_demand(

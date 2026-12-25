@@ -4,7 +4,7 @@ import unittest
 from pathlib import Path
 
 from src.algorithms import Algorithm1Matcher, BaselineMatcher, ILPMatcher
-from src.ariel_data import ArielDataLoader, fill_missing_course_schedule
+from src.ariel_data import ArielDataLoader, _Room, fill_missing_course_schedule
 from src.models import AllocationEdge, AllocationInstance
 from src.validator import MatchingValidator
 
@@ -120,11 +120,35 @@ class ArielDataLoaderTests(unittest.TestCase):
             },
             {
                 (course_a, other_room): 1.0,
-                (course_a, undersized_other_room): 3.0,
-                (course_b, undersized_other_room): 2.0,
-                (course_c, undersized_other_room): 3.0,
+                (course_a, undersized_other_room): 14.0,
+                (course_b, undersized_other_room): 13.0,
+                (course_c, undersized_other_room): 14.0,
             },
         )
+
+    def test_relaxation_costs_follow_the_capacity_rules(self):
+        cases = {
+            # Smaller rooms cost the percent of students without a seat.
+            (32, 30): 7,  # 6.25% rounded up
+            (40, 20): 50,
+            (40, 1): 98,  # no lower limit on the room size
+            # n to 1.35n seats fit with no cost.
+            (40, 40): 0,
+            (40, 54): 0,
+            (20, 27): 0,
+            # Larger rooms cost one unit per seat beyond 1.35n.
+            (30, 50): 10,  # 50 - 40.5, rounded up
+            (40, 55): 1,
+            (40, 80): 26,
+            # More than 2n seats are never allowed.
+            (40, 81): None,
+        }
+        for (students, capacity), expected in cases.items():
+            with self.subTest(students=students, capacity=capacity):
+                room = _Room("10.1.1", "10", capacity)
+                self.assertEqual(
+                    ArielDataLoader._discomfort_cost(students, room), expected
+                )
 
     def test_rejects_unknown_preferred_building(self):
         with tempfile.TemporaryDirectory() as directory:

@@ -46,14 +46,16 @@ class SmallExampleTests(unittest.TestCase):
                 "58.1.3": 60,
             },
         )
-        self.assertEqual(result["relaxation_budget"], 3)
+        self.assertEqual(result["relaxation_budget"], 50)
         self.assertEqual(len(result["baseline"]), 3)
         self.assertEqual(
             result["algorithm1_recommendations"],
-            [("7015721-05", "58.1.3")],
+            [("7015721-05", "01.2.01")],
         )
         self.assertEqual(result["algorithm1_relaxations"], 1)
         self.assertEqual(result["ilp_relaxations"], 3)
+        self.assertEqual(result["algorithm1_cost"], 17)
+        self.assertEqual(result["ilp_cost"], 45)
         self.assertEqual(len(result["algorithm1_assignments"]), 4)
         self.assertEqual(len(result["ilp_assignments"]), 5)
         self.assertLess(
@@ -74,8 +76,7 @@ class SmallExampleTests(unittest.TestCase):
             _print_example(result)
 
         text = output.getvalue()
-        self.assertIn("Relaxation budget: 3 relaxable edges", text)
-        self.assertIn("Each relaxable edge costs 1 budget unit.", text)
+        self.assertIn("Relaxation budget: total cost up to 50", text)
         self.assertIn(
             "7015721-05 | databases (32 students)",
             text,
@@ -88,13 +89,13 @@ class SmallExampleTests(unittest.TestCase):
         ):
             self.assertIn(label, text)
         self.assertIn("20.2.10: 40 seats, hard", text)
-        self.assertIn("01.2.01: 60 seats, relaxable, cost 1", text)
+        self.assertIn("01.2.01: 60 seats, relaxable, cost 17", text)
         self.assertIn("60.3.12: 5 seats", text)
         self.assertIn("Baseline (3/5 assigned)", text)
-        self.assertIn("Algorithm 1 (SNH-SB, 4/5 assigned, 1/3 budget)", text)
-        self.assertIn("ILP (linear programming, 5/5 assigned, 3/3 budget)", text)
+        self.assertIn("Algorithm 1 (SNH-SB, 4/5 assigned, cost 17/50)", text)
+        self.assertIn("ILP (linear programming, 5/5 assigned, cost 45/50)", text)
         self.assertIn(
-            "Recommendation: 7015721-05 -> 58.1.3 (cost 1)",
+            "Recommendation: 7015721-05 -> 01.2.01 (cost 17)",
             text,
         )
         self.assertNotIn("WNH-WB", text)
@@ -108,7 +109,7 @@ class SmallExampleTests(unittest.TestCase):
             {(course, room) for course, room, _, _ in edges},
             {
                 ("7015721-05", "20.2.10"),
-                ("7015721-05", "58.1.3"),
+                ("7015721-05", "01.2.01"),
                 ("7029210-01", "20.2.10"),
                 ("7029210-01", "58.1.3"),
                 ("7029221-02", "09.3.06"),
@@ -123,7 +124,7 @@ class SmallExampleTests(unittest.TestCase):
                 for course, room, is_recommendation, cost in edges
                 if is_recommendation
             ],
-            [("7015721-05", "58.1.3", 1.0)],
+            [("7015721-05", "01.2.01", 17.0)],
         )
 
         with tempfile.TemporaryDirectory() as output_dir:

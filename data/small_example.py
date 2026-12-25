@@ -1,7 +1,6 @@
 """Run a real Ariel-data example that separates the allocation methods."""
 
 import csv
-from dataclasses import replace
 from pathlib import Path
 
 from src.algorithms import (
@@ -31,8 +30,9 @@ _COURSE_LABELS = {
     "7092910-01": "networks",
 }
 _ROOM_IDS = ("60.3.12", "20.2.10", "01.2.01", "09.3.06", "58.1.3")
-_BUDGET = 3
-_EDGE_COST = 1.0
+# The budget is the total relaxation cost, as in the experiments.
+_BUDGET = 50
+_BUDGET_MODE = "discomfort"
 
 
 def _build_sample() -> tuple[AllocationInstance, dict[str, int], dict[str, int]]:
@@ -72,11 +72,8 @@ def _build_sample() -> tuple[AllocationInstance, dict[str, int], dict[str, int]]
 
     agent_set = set(agents)
     resource_set = set(selected_resources)
-    # The example gives every relaxable edge the same cost to keep it simple.
     edges = tuple(
-        replace(edge, relaxation_cost=_EDGE_COST)
-        if edge.status == "relaxable"
-        else edge
+        edge
         for edge in full_instance.edges
         if edge.agent_id in agent_set and edge.resource_id in resource_set
     )
@@ -141,8 +138,7 @@ def _print_example(result: dict[str, object]) -> None:
 
     print("Small Ariel allocation example")
     print(f"Time slot: {', '.join(result['slot'])}")
-    print(f"Relaxation budget: {budget} relaxable edges")
-    print(f"Each relaxable edge costs {_EDGE_COST:g} budget unit.")
+    print(f"Relaxation budget: total cost up to {budget}")
     print("Courses, planned enrollment, and eligible rooms:")
     for course_code in course_codes:
         print(
@@ -167,7 +163,7 @@ def _print_example(result: dict[str, object]) -> None:
     )
     print(
         f"  Algorithm 1 (SNH-SB, {len(algorithm1)}/{total_courses} assigned, "
-        f"{result['algorithm1_relaxations']}/{budget} budget):"
+        f"cost {result['algorithm1_cost']:g}/{budget}):"
     )
     print(
         "    Recommendation: "
@@ -177,7 +173,7 @@ def _print_example(result: dict[str, object]) -> None:
     print(f"    Unassigned: {_format_unassigned(algorithm1)}")
     print(
         f"  ILP (linear programming, {len(ilp)}/{total_courses} assigned, "
-        f"{result['ilp_relaxations']}/{budget} budget):"
+        f"cost {result['ilp_cost']:g}/{budget}):"
     )
     print(f"    Assignments: {_format_assignments(ilp)}")
     print(f"    Unassigned: {_format_unassigned(ilp)}")
@@ -350,7 +346,7 @@ def _save_example_graph(result: dict[str, object], path: Path) -> None:
     axis.set_title(
         "Real Ariel course-to-room assignments\n"
         f"Time: {', '.join(result['slot'])}\n"
-        f"Budget: {_BUDGET} edge relaxations; each relaxed edge costs {_EDGE_COST:g}\n"
+        f"Budget: total relaxation cost up to {_BUDGET}\n"
         "Only selected and recommended edges are shown",
         pad=18,
         fontsize=15,
@@ -370,7 +366,7 @@ def _save_example_graph(result: dict[str, object], path: Path) -> None:
         0.06,
         0.145,
         f"Algorithm 1 (SNH-SB, {len(algorithm1)}/5, "
-        f"{result['algorithm1_relaxations']}/{_BUDGET} budget): "
+        f"cost {result['algorithm1_cost']:g}/{_BUDGET}): "
         f"{_format_assignments(algorithm1)}; "
         f"Unassigned: {_format_unassigned(algorithm1)}",
         fontsize=9,
@@ -378,7 +374,7 @@ def _save_example_graph(result: dict[str, object], path: Path) -> None:
     figure.text(
         0.06,
         0.085,
-        f"ILP ({len(ilp)}/5, {result['ilp_relaxations']}/{_BUDGET} budget): "
+        f"ILP ({len(ilp)}/5, cost {result['ilp_cost']:g}/{_BUDGET}): "
         f"{_format_assignments(ilp)}; "
         f"Unassigned: {_format_unassigned(ilp)}",
         fontsize=9,
@@ -422,17 +418,18 @@ def run_example() -> dict[str, object]:
     budget = _BUDGET
     validator = MatchingValidator()
     baseline = BaselineMatcher().solve(instance)
-    algorithm1 = Algorithm1Matcher().solve(instance, budget=budget)
-    ilp = ILPMatcher().solve(instance, budget=budget)
+    algorithm1 = Algorithm1Matcher().solve(instance, budget, _BUDGET_MODE)
+    ilp = ILPMatcher().solve(instance, budget, _BUDGET_MODE)
 
     validator.validate_baseline(instance, baseline)
     validator.validate_algorithm1(
         instance,
         algorithm1.assignments,
         algorithm1.recommendations,
-        budget=budget,
+        budget,
+        _BUDGET_MODE,
     )
-    validator.validate_ilp(instance, ilp, budget=budget)
+    validator.validate_ilp(instance, ilp, budget, _BUDGET_MODE)
 
     if len(instance.agents) != 5 or len(instance.resources) != 5:
         raise AssertionError("The sample must contain five courses and rooms")
@@ -440,17 +437,14 @@ def run_example() -> dict[str, object]:
         len(baseline) != 3
         or len(algorithm1.assignments) != 4
         or len(ilp) != 5
-        or len(algorithm1.recommendations) > budget
     ):
         raise AssertionError("Unexpected matching sizes in the illustrative sample")
 
-    relaxable_pairs = {
-        (edge.agent_id, edge.resource_id)
+    costs = {
+        (edge.agent_id, edge.resource_id): edge.relaxation_cost
         for edge in instance.relaxable_edges
     }
-    ilp_relaxations = sum(
-        (agent, room) in relaxable_pairs for agent, room in ilp.items()
-    )
+    ilp_relaxed = [pair for pair in ilp.items() if pair in costs]
     return {
         "slot": _SLOT,
         "course_codes": list(_COURSE_CODES),
@@ -466,7 +460,9 @@ def run_example() -> dict[str, object]:
         "algorithm1_assignments": _compact_assignments(algorithm1.assignments),
         "ilp_assignments": _compact_assignments(ilp),
         "algorithm1_relaxations": len(algorithm1.recommendations),
-        "ilp_relaxations": ilp_relaxations,
+        "ilp_relaxations": len(ilp_relaxed),
+        "algorithm1_cost": sum(costs[pair] for pair in algorithm1.recommendations),
+        "ilp_cost": sum(costs[pair] for pair in ilp_relaxed),
         "validation": "passed",
     }
 

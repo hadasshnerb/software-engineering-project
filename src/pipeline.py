@@ -22,7 +22,7 @@ from src.validator import MatchingValidator
 
 # The budget beta is the total relaxation cost (see ArielDataLoader._discomfort_cost).
 BUDGET_MODE = "discomfort"
-DEFAULT_BUDGETS = (0, 10, 25, 50, 100, 150, 200, 300)
+DEFAULT_BUDGETS = tuple(range(0, 101, 5))
 DEFAULT_DEMAND_LOADS = (0.01, 0.02, 0.03, 0.05, 0.08, 0.1)
 DEFAULT_COMPLIANCE_RATES = (0.0, 0.25, 0.5, 0.75, 1.0)
 # These demand loads also run the partial-compliance experiment.
@@ -578,6 +578,7 @@ def _save_figures(
         "Each line represents one method and shows the share of courses assigned "
         "as the relaxation budget grows. The budget is the total cost of the "
         "relaxations.",
+        y_limits=(80, 100),
     )
     demand_path = output_dir / "figure2.png"
     _plot_comparison_figure(
@@ -591,6 +592,7 @@ def _save_figures(
         "Each line represents one method and shows the share of courses assigned "
         "as demand increases. Points are means over repeated random samples; "
         "bars show one standard deviation.",
+        y_limits=(70, 100),
     )
     demand_difference_path = output_dir / "figure3.png"
     _plot_method_differences(
@@ -692,6 +694,7 @@ def _plot_comparison_figure(
     methods: tuple[tuple[str, str, str, str, str], ...],
     path: Path,
     caption: str,
+    y_limits: tuple[float, float] = (0, 100),
 ) -> None:
     figure, axis = pyplot.subplots(figsize=(8.0, 5.2))
     x_values = [row[x_column] for row in rows]
@@ -715,11 +718,11 @@ def _plot_comparison_figure(
     axis.set(
         xlabel=x_label,
         ylabel="Matched courses (%)",
-        ylim=(0, 100),
+        ylim=y_limits,
         title=title,
     )
     _style_plot_axis(axis)
-    axis.legend(frameon=False, loc="lower left", fontsize=9)
+    axis.legend(frameon=False, loc="center right", fontsize=9)
     figure.tight_layout(rect=(0, 0.13, 1, 1))
     figure.text(
         0.5,
